@@ -4,14 +4,20 @@ A gym workout tracker that runs on its own, without claude.ai. It installs from 
 
 ## What it does
 
-- **Train**: each set is a row with columns for last time, weight, reps and a done check. Sets can be marked as warm-up (W), drop (D) or to failure (F). There's a warm-up calculator for barbell lifts, a rest timer with a beep, and plate math. You can write notes on each exercise and on the whole workout.
-- **Exercise types**: weight × reps, time (plank, sprint-drag-carry, 2-mile run), distance + time (runs, rower, bike) and weight + distance (farmer carry, sled push). The Army fitness test events are in the library.
-- **Progression**: each exercise has a rep range. If every working set hits the top of the range, the weight goes up next time. Three sessions in a row below the range triggers a deload of about 10%.
-- **Plan**: routines rotate in order. You can edit them and change sets, rep range, weight and increment for each exercise.
-- **Progress**: weekly working sets per muscle, a chart per exercise (estimated 1RM, best time or distance), personal records with a "New record" callout after a workout, Lose It food import and a bodyweight log.
-- **Coach (copy / paste)**: the app builds a prompt with your data and question. You send it to Claude (or any AI chat), then paste or share the answer back. Changes in the answer's ```` ```liftlog ```` block are listed for approval, with undo.
-- **Exercise guide**: every built-in exercise has muscles worked, step-by-step instructions, form cues and common mistakes. Open it by tapping an exercise's name or its **i** button. Demo videos go in `videos/<exercise id>.mp4` (for example `videos/squat.mp4`) and appear automatically; until a video exists the guide says one is coming.
-- **Backup / restore** as a JSON file. Backups from the claude.ai version of Lift Log restore here too.
+Version 2 brings in everything from the Power Plant gym app except accounts and coaches. Nothing is sent anywhere: there's no sign-in, and all data stays on the phone.
+
+- **Train**: today's program workout (if you have a program) and your own routines. Each set is a row with last time, weight, reps and a done check; sets can be warm-up (W), drop (D) or to failure (F). Warm-up sets are worked out for barbell lifts, with plate math and your choice of bar. Rest timer with a beep. Supersets and circuits run round by round. Missed program workouts from the last two weeks are listed under today's.
+- **Program**: a multi-week program, week by week and day by day, on set weekdays or done in order. Prescriptions like `3x5 @75%`, `3x8 @RPE8`, `4x8-10 @135`, `3x30s`, `4x20yd @180` or `3x15 @ red band`. Percentages use your max (Profile). Load a program file, try the 6-week sample, or have the AI coach write one.
+- **Routines**: your own routines, rotated in order, with automatic weight increases (top of the rep range on every set → heavier next time; three sessions under it → about 10% deload).
+- **Progress**: weekly working sets per muscle, a chart per exercise, personal records, Lose It food import and a bodyweight log. Open any finished workout to see **planned vs. what you did**, and edit it if you made a mistake.
+- **Coach (AI, copy/paste)**: the app builds a prompt with your data and question; you paste it into Claude (or any AI chat) and paste or share the answer back. Changes in its ```` ```liftlog ```` block are listed for approval, with undo. The AI coach can now also **write a whole program** (`save_program`) and **set your maxes** (`set_max`).
+- **Watch and lock screen**: optional. Your phone's Now Playing controls (Apple Watch, Wear OS, lock screen, headphones, car) show the next set and count down the rest; ⏭ marks the set done, ⏮ undoes it, ⏯ ends the rest. A "Rest is up" notification can tap your wrist. Playing these controls pauses music on the phone.
+- **Bands**: band exercises are logged by colour; a set can use several bands or two of the same, or a band typed in. Set your own band colours in Profile.
+- **lb or kg**: switch any time. Logged workouts keep the units they were saved in and are converted for display, so switching never changes your history.
+- **Exercise guide**: muscles worked, steps, cues and common mistakes, plus demo videos (YouTube) for about 100 strongman, kettlebell, band, core and mobility exercises. Your own videos go in `videos/<exercise id>.mp4`.
+- **Backup / restore** as a JSON file (older Lift Log backups restore too). **Export my workouts** saves your log as a file to send to a coach.
+
+Existing Lift Log data on the phone (`ll3.` storage keys) carries over: workouts, routines, settings and AI coach history.
 
 ## Files
 
@@ -20,9 +26,12 @@ A gym workout tracker that runs on its own, without claude.ai. It installs from 
 | `index.html` | App shell |
 | `styles.css` | Styles (orange-over-grey palette, light and dark) |
 | `app.js` | All app logic |
+| `program.js` | Program format: reading prescriptions, weeks and dates, warm-ups, bands |
+| `sample.js` | The 6-week sample program |
 | `exercises.js` | Exercise guide text |
-| `videos/` | Demo videos, one per exercise, named by exercise id |
-| `sw.js` | Service worker: offline cache and update-on-request |
+| `videos.js` | Demo video links by exercise |
+| `videos/` | Your own demo videos, one per exercise, named by exercise id |
+| `sw.js` | Service worker: offline cache and automatic updates |
 | `manifest.webmanifest` | Install info, icons, share target |
 | `icons/` | App icons |
 
