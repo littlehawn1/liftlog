@@ -14,7 +14,7 @@ Version 2 brings in everything from the Power Plant gym app except accounts and 
 - **Watch and lock screen**: optional. Your phone's Now Playing controls (Apple Watch, Wear OS, lock screen, headphones, car) show the next set and count down the rest; ⏭ marks the set done, ⏮ undoes it, ⏯ ends the rest. A "Rest is up" notification can tap your wrist. Playing these controls pauses music on the phone.
 - **Bands**: band exercises are logged by colour; a set can use several bands or two of the same, or a band typed in. Set your own band colours in Profile.
 - **lb or kg**: switch any time. Logged workouts keep the units they were saved in and are converted for display, so switching never changes your history.
-- **Exercise guide**: muscles worked, steps, cues and common mistakes, plus demo videos (YouTube) for about 100 strongman, kettlebell, band, core and mobility exercises. Your own videos go in `videos/<exercise id>.mp4`.
+- **Exercise guide**: muscles worked, steps, cues and common mistakes, plus a demo video for every exercise in the library (YouTube): the Power Plant gym's video library where it covers the exercise, and form tutorials from YouTube for the rest. Videos need an internet connection. Your own videos go in `videos/<exercise id>.mp4`.
 - **Backup / restore** as a JSON file (older Lift Log backups restore too). **Export my workouts** saves your log as a file to send to a coach.
 
 Existing Lift Log data on the phone (`ll3.` storage keys) carries over: workouts, routines, settings and AI coach history.

@@ -1,4 +1,4 @@
-/* Exercise demo videos (YouTube), by exercise id. Shared by the client app and the coach dashboard. */
+/* Exercise demo videos (YouTube), by exercise id: the Power Plant gym's video library, plus form tutorials for the rest. */
 (function (root) {
   "use strict";
   const VIDEOS = {
@@ -118,6 +118,65 @@
   wall_slide_fr: "https://www.youtube.com/watch?v=-qKLZb0Y7IQ",
   prone_dowel_press: "https://www.youtube.com/watch?v=jL69-sRuT88",
   band_dislocate_prone: "https://www.youtube.com/watch?v=87K93G86xwc",
+  // Lift Log: the rest of the library. From the Power Plant coaches' video library (matched by exercise):
+  squat: "https://www.youtube.com/watch?v=GxNs6Uz6EMM",                // Back Squat (Central Athlete)
+  front_squat: "https://www.youtube.com/watch?v=CE0uSrr4SYQ",          // Movement Demo - The Front Squat (Rogue Fitness)
+  deadlift: "https://www.youtube.com/watch?v=op9kVnSso6Q",             // The Deadlift: CrossFit Foundational Movement (CrossFit)
+  leg_ext: "https://www.youtube.com/watch?v=82IuSLk5zNc",              // How To Do A Single Leg Extension (PureGym)
+  seated_leg_curl: "https://www.youtube.com/watch?v=O7ScSob1c-A",      // Seated Hamstring Curl Machine (MGHOrthopaedics)
+  goblet: "https://www.youtube.com/watch?v=CkFzgR55gho",               // How to Perform Dumbbell Goblet Squat (Physique Development)
+  hip_abd: "https://www.youtube.com/watch?v=G_8LItOiZ0Q",              // How To Use The Seated Hip Abductor (Outer Thigh) (PureGym)
+  calf_raise: "https://www.youtube.com/watch?v=UV8gOrHmuKc",           // Exercise Library: Calf Raises (DAREBEE)
+  incline_bench: "https://www.youtube.com/watch?v=4tPP-4K5kMQ",        // Incline Barbell Bench Press (Central Athlete)
+  incline_db: "https://www.youtube.com/watch?v=nvqJUDs9EXQ",           // Incline Dumbbell Bench Press (Central Athlete)
+  pec_deck: "https://www.youtube.com/watch?v=jiitI2ma3J4",             // Peck Deck Machine Flies - Chest Exercise (MyTraining App)
+  cable_fly: "https://www.youtube.com/watch?v=Hh7UC-I3k_U",            // Cable Crossover Chest Fly (FITASTIC)
+  dip: "https://www.youtube.com/watch?v=JxEhqdVSEm8",                  // Strict Dips (Central Athlete)
+  row: "https://www.youtube.com/watch?v=B4Zydi-lMnA",                  // Bent Over Barbell Row (Central Athlete)
+  lat_pulldown: "https://www.youtube.com/watch?v=6UQi7ZjVFK8",         // Wide Grip Lat Pulldown (Central Athlete)
+  db_row: "https://www.youtube.com/watch?v=zt05bohmJYc",               // Single Arm Dumbbell Row (Central Athlete)
+  machine_row: "https://www.youtube.com/watch?v=bmWA2yO9Aa0",          // Chest-Supported Row Machine (Testosterone Nation)
+  straight_arm: "https://www.youtube.com/watch?v=AjCCGN2tU3Q",         // How To: Standing Lat Pushdown (Cable Machine) (ScottHermanFitness)
+  db_shoulder: "https://www.youtube.com/watch?v=NZtnoU301Qk",          // Back Supported Dumbbell Shoulder Press (Central Athlete)
+  lateral: "https://www.youtube.com/watch?v=vmDQHXHwllc",              // Standing Dumbbell Lateral Raise (Central Athlete)
+  cable_lateral: "https://www.youtube.com/watch?v=Z5FA9aq3L6A",        // How To Do Cable Lateral Raises (PureGym)
+  rear_delt: "https://www.youtube.com/watch?v=rtkvodbZfGY",            // Machine Reverse Flyes - Shoulders Exercise (MyTraining App)
+  face_pull: "https://www.youtube.com/watch?v=VT-O6YIP-II",            // Cable Rope Rear Delt Face Pulls (RR Training)
+  bb_curl: "https://www.youtube.com/watch?v=v_k5MH_uS6U",              // Standing EZ Bar Curl (Central Athlete)
+  db_curl: "https://www.youtube.com/watch?v=SB41wiGbkaw",              // Dumbbell Bicep Curl (Central Athlete)
+  hammer: "https://www.youtube.com/watch?v=RIEMoYL_h1Y",               // Dumbbell Hammer Curl - OPEX Exercise Library (OPEX Fitness)
+  cable_curl: "https://www.youtube.com/watch?v=3UQOGme0i7Y",           // Cable Rope Bicep Curls (Sweeney Fitness)
+  preacher: "https://www.youtube.com/watch?v=fIWP-FRFNU0&t=24s",       // Preacher Curls | How To Perform It Correctly (KAGED )
+  oh_ext: "https://www.youtube.com/watch?v=SLYwsE_W1eM",               // Overhead Tricep Extension - Cable Rope Pull (Miranda Forcier)
+  skull: "https://www.youtube.com/watch?v=CWC1hg_aoj8",                // EZ Bar Skull Crushers (Flip Fitness)
+  hang_leg: "https://www.youtube.com/watch?v=RuIdJSVTKO4",             // Hanging Leg Raises (Hip Flexion) (Muscle & Motion)
+  ab_wheel: "https://www.youtube.com/watch?v=QFkNY-0Kw-M",             // Ab Rollout (Central Athlete)
+  // Lift Log: form tutorials picked from YouTube for exercises the gym library doesn't cover:
+  trap_dl: "https://www.youtube.com/watch?v=TU2xZ7s4jus",              // The Trap Bar Deadlift (Alan Thrall (Untamed Strength))
+  leg_press: "https://www.youtube.com/watch?v=8EMbB0tCn7Q",            // HOW TO: Seated Leg Press (Goodlife Health Clubs)
+  hack_squat: "https://www.youtube.com/watch?v=0tn5K9NlCfo",           // Hack Squat | Exercise Guide (Bodybuilding.com)
+  leg_curl: "https://www.youtube.com/watch?v=vl5nUdE9mWM",             // How to Lying Leg Curl | Proper Technique, Set Up, & Mistakes (Physique Development)
+  seated_calf: "https://www.youtube.com/watch?v=BxfKOyI8sUg",          // How to Do a Seated Calf Raise: A Guide from Physical Therapists (Hinge Health)
+  db_bench: "https://www.youtube.com/watch?v=QsYre__-aro",             // STOP Doing Dumbbell Press Like This (5 Mistakes Slowing Your Chest Gai (Jeremy Ethier)
+  chest_press: "https://www.youtube.com/watch?v=P8Hx90LdGH4",          // How to Use the Chest Press Machine (Proper Form) (Colossus Fitness)
+  pushup: "https://www.youtube.com/watch?v=IODxDxX7oi4",               // The Perfect Push Up | Do it right! (Calisthenicmovement)
+  hrpu: "https://www.youtube.com/watch?v=9mO6ygDS7y4",                 // ACFT Event 3 -  Hand Release Pushup (U.S. Army Holistic Health and Fitness)
+  seated_row: "https://www.youtube.com/watch?v=vwHG9Jfu4sw",           // How to do the SEATED CABLE ROW! | 2 Minute Tutorial (Max Euceda)
+  tbar_row: "https://www.youtube.com/watch?v=SbZycT7Eq58",             // T-BAR ROW | Back | How-To Exercise Tutorial (Buff Dudes Workouts)
+  machine_shoulder: "https://www.youtube.com/watch?v=3R14MnZbcpw",     // How to PROPERLY Shoulder Machine Press (LEARN FAST) (Colossus Fitness)
+  close_bench: "https://www.youtube.com/watch?v=vEUyEOVn3yM",          // Close-Grip Bench Press Guide | 3 Mistakes to AVOID (BarBend)
+  cable_crunch: "https://www.youtube.com/watch?v=b9FJ4hIK3pI",         // Kneeling Rope Crunch With Proper Form (nutritioneering)
+  dead_hang: "https://www.youtube.com/watch?v=0HBhuaD_S7M",            // Beginner Dead Hang Tutorial (Maximus Pump)
+  farmer: "https://www.youtube.com/watch?v=NH7Xv-7NQNQ",               // How To Perform Farmer Walks Exercise Tutorial (Buff Dudes Workouts)
+  sled_push: "https://www.youtube.com/watch?v=9XRRXaUpnLk",            // How To Do The Sled Push The RIGHT Way! (AVOID MISTAKES!) (Mind Pump TV)
+  sdc: "https://www.youtube.com/watch?v=Mv2T2bpbJpw",                  // ACFT Event 4  Sprint Drag Carry (U.S. Army Holistic Health and Fitness)
+  run2mi: "https://www.youtube.com/watch?v=hem7jQqHjcE",               // How to Run a Faster 2-Mile for the AFT | 5 Tips (Gritty Soldier)
+  run: "https://www.youtube.com/watch?v=Lhrae87EpWM",                  // 3 Minutes to Correct your Running Form (Richard Diaz)
+  sprints: "https://www.youtube.com/watch?v=6m_fjNhRhkY",              // Proper Sprinting Form In 3 Steps (Outperform)
+  row_erg: "https://www.youtube.com/watch?v=4zWu1yuJ0_g",              // Correct Rowing Machine Technique, Improve Your Rowing  | Concept2 (concept2usa)
+  bike: "https://www.youtube.com/watch?v=UuOCJlwkeXA",                 // How To Set Up Your Bike (Spinning)
+  stairs: "https://www.youtube.com/watch?v=SZU9Rm0sNOo",               // HOW TO USE A STAIRMASTER | Beginner's Guide (Naomi Kong)
+  shrug: "https://www.youtube.com/watch?v=cJRVVxmytaM",                // How To: Dumbbell Shrugs (ScottHermanFitness)
   };
   if (typeof module !== "undefined" && module.exports) module.exports = VIDEOS;
   root.PPVideos = VIDEOS;

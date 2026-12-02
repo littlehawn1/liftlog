@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.0.1";
+const APP_VERSION = "2.1.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -570,6 +570,7 @@ function videoLinkFor(id) {
 }
 function videoFor(id) { return ytId(videoLinkFor(id)); }
 const isShort = (url) => /youtube\.com\/shorts\//.test(String(url || ""));
+const ytStart = (url) => { const m = String(url || "").match(/[?&#](?:t|start)=(?:(\d+)m)?(\d+)s?\b/); return m ? (+(m[1] || 0)) * 60 + +m[2] : 0; }; // a link that starts part-way in
 
 /* ================= Coach program ================= */
 // A program as the coach writes it:
@@ -1291,7 +1292,7 @@ function renderInfo(id) {
       <p class="note">General guidance, not medical advice. Stop if something hurts sharply, and get a coach or physical therapist to check your form if you’re unsure.</p>`
     : builtIn && videoFor(id) ? `<div class="empty">There’s no written guide for this one yet. Follow the video above.</div>`
     : `<div class="empty">There’s no written guide for this exercise yet. Keep your own cues under Notes.</div>`;
-  const howHTML = (videoFor(id) ? `<div class="guide-video yt${isShort(videoLinkFor(id)) ? " vertical" : ""}"><iframe src="https://www.youtube-nocookie.com/embed/${videoFor(id)}?rel=0&playsinline=1&modestbranding=1&loop=0" title="${esc(e.name)} demo video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>` : builtIn ? `<div class="guide-video"><video id="guide-video" src="videos/${esc(id)}.mp4" autoplay muted playsinline controls preload="metadata" aria-label="${esc(e.name)} demonstration video"></video><div class="video-soon" id="video-soon" hidden><b>Video demo coming soon</b><span>A coach-recorded video of this exercise is on the way. Follow the steps below until then.</span></div></div>` : "") + body;
+  const howHTML = (videoFor(id) ? `<div class="guide-video yt${isShort(videoLinkFor(id)) ? " vertical" : ""}"><iframe src="https://www.youtube-nocookie.com/embed/${videoFor(id)}?rel=0&playsinline=1&modestbranding=1&loop=0${ytStart(videoLinkFor(id)) ? "&start=" + ytStart(videoLinkFor(id)) : ""}" title="${esc(e.name)} demo video" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>` : builtIn ? `<div class="guide-video"><video id="guide-video" src="videos/${esc(id)}.mp4" autoplay muted playsinline controls preload="metadata" aria-label="${esc(e.name)} demonstration video"></video><div class="video-soon" id="video-soon" hidden><b>Video demo coming soon</b><span>A coach-recorded video of this exercise is on the way. Follow the steps below until then.</span></div></div>` : "") + body;
   return `<div class="sheet-wrap" data-act="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(e.name)} guide">
     <div class="row"><div class="grow"><div class="kind">${esc(e.muscle)} · ${esc(e.kind)}</div><h2>${esc(e.name)}</h2></div><button class="btn small ghost" data-act="info-close">${S.ui.picker ? "Back" : "Close"}</button></div>
     <div class="tabs3" role="tablist">${[["how", "How to"], ["history", "History"], ["notes", "Notes"]].map(([k, n]) => `<button role="tab" data-act="info-tab" data-tab="${k}" aria-selected="${tab === k}">${n}</button>`).join("")}</div>
