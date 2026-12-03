@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.littlehawn1.liftlog",
+    "sha256_cert_fingerprints": ["EA:9C:19:D6:4A:FD:F2:BA:CE:BB:1E:F0:25:82:2F:9A:A4:AE:AF:03:FC:D5:0A:4C:89:A4:C3:49:92:9B:23:B2"]
+  }
+}]

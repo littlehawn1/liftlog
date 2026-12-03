@@ -51,6 +51,11 @@ cd app && python3 -m http.server 8765   # then open http://localhost:8765
 
 The app must be served from a public HTTPS address. Any static host works, for example GitHub Pages (requires a public repo, or a paid plan for private), Netlify, Cloudflare Pages or Vercel. Point the host at the `app/` folder.
 
-## Android APK / Play Store (later)
+## Android APK
 
-Once it is hosted, it can be wrapped as a Trusted Web Activity (for example with Bubblewrap) to get a real APK. The APK loads the hosted app, so it updates itself whenever a new version is deployed. Play Store publishing needs a Google Play developer account.
+`android/` is the Android wrapper (a Trusted Web Activity made with Bubblewrap). It opens the hosted app in Chrome without the browser bar, so it has every feature, keeps the same data as the installed web app, and updates whenever the site is deployed. The current build is published at `download/lift-log.apk` (on the site: `https://littlehawn1.github.io/liftlog/download/lift-log.apk`).
+
+- Package `io.github.littlehawn1.liftlog`, signed with the Lift Log key (kept outside this repo; every future build must use the same key).
+- To hide the browser bar completely, `android/assetlinks.json` has to be served at `https://littlehawn1.github.io/.well-known/assetlinks.json` (the root of the `littlehawn1.github.io` site, not this project's folder). Until then the app shows a thin address bar at the top.
+- Rebuild: install a JDK 17 and the Android SDK, then in `android/` run `bubblewrap update` (bumps the version) and `bubblewrap build`.
+- The Play Store takes the `.aab` file from `bubblewrap build` and needs a Google Play developer account.

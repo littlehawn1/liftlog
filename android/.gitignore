@@ -1,0 +1,10 @@
+# build outputs and anything secret stay out of git
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
