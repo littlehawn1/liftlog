@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.1.0";
+const APP_VERSION = "2.2.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -819,11 +819,13 @@ function startRest(kind, e, rxRest) {
   a.restEndsAt = new Date(Date.now() + secs * 1000).toISOString(); a.restFrom = new Date().toISOString(); a.restFailed = kind === "fail"; beeped = false;
   requestWake();
 }
+// QA-031: when a rest runs out, the same bottom popup as "No rest. Next: …" names the next movement (superset/circuit order).
+function restDoneToast() { const nl = nextLine(S.state.active); toast(nl ? `Rest complete. Next: ${nl.name}${nl.which ? " · " + nl.which : ""}` : "Rest complete. That was the last set. Finish the workout when you’re ready."); }
 function syncRest() {
   const el = $("#rest"); const a = S.state.active;
   if (!a || !a.restEndsAt) { el.hidden = true; return; }
   const left = (Date.parse(a.restEndsAt) - Date.now()) / 1000, over = left <= 0;
-  if (over && !beeped) { beeped = true; beep(); restUpAlert(); watchUpdate(true); }
+  if (over && !beeped) { beeped = true; beep(); restUpAlert(); watchUpdate(true); restDoneToast(); }
   const msg = over ? "Rest is up. Next set." : a.restFailed ? "Below your rep range. Take a longer rest." : "Rest, then go again.";
   el.hidden = false;
   el.innerHTML = `<div class="rest-card${over ? " over" : ""}" role="timer"><span class="t num">${over ? "+" + mmss(-left) : mmss(left)}</span><span class="msg">${msg}</span><button data-act="rest-sub" aria-label="15 seconds less">−15s</button><button data-act="rest-add" aria-label="30 seconds more">+30s</button><button data-act="rest-skip">Dismiss</button></div>`;
@@ -958,23 +960,25 @@ function routinePreview(r) {
 }
 
 /* ================= Train tab ================= */
+// QA-024: sets × reps @ weight everywhere, so the reps box comes before the weight (or band) box.
+const repsFirst = (fields) => (fields.includes("r") ? ["r", ...fields.filter((f) => f !== "r")] : fields);
 function setRowHTML(ei, si, it, e, x, prev, workIdx, fields, lab) {
   const tyLabel = lab ? lab + (x.t === "n" ? "" : SET_LABEL[x.t]) : x.t === "n" ? workIdx : SET_LABEL[x.t];
   const cols = fields ? fields.length : e.track === "time" ? 1 : 2;
-  const miss = x.done && e.track === "wr" && x.t !== "w" && x.r < e.repsMin;
+  const miss = x.done && !it.rx && e.track === "wr" && x.t !== "w" && x.r < e.repsMin; // QA-009: only your own routines (their rep range drives progression); never in a coach program
   // In supersets/circuits each row can record different things, so every box gets its own small label.
   const cap = { b: "band", w: isBand(e.kind) ? "band" : isBW(e.kind) ? "+" + S.state.units : S.state.units, r: "reps", s: "time", d: distUnit(e), h: "in" };
   const inp = (f, val, attrs) => { const el = `<input data-f="${f}" data-e="${ei}" data-s="${si}" value="${esc(val)}" ${attrs}>`; return lab ? `<label class="cellcap"><span class="cap">${cap[f]}</span>${el}</label>` : el; };
   let cells = "";
   // QA-010: a button opening the band picker (several bands, repeats, or a band typed in).
   const bandSel = () => { const el = `<button type="button" class="bandsel${x.band ? "" : " empty"}" data-act="band-pick" data-e="${ei}" data-s="${si}" aria-label="Band colour: ${esc(x.band || "not chosen")}">${esc(x.band ? PP.bandText(x.band) : "Band…")}</button>`; return lab ? `<div class="cellcap"><span class="cap">band</span>${el}</div>` : el; };
-  if (fields) cells = fields.map((f) => (f === "w" && isBand(e.kind)) || f === "b" ? bandSel() : f === "w" ? (isBW(e.kind) ? inp("w", x.w > 0 ? fmt(x.w) : "", `inputmode="decimal" placeholder="+0" aria-label="Added weight"`) : inp("w", x.w ? fmt(x.w) : "", `inputmode="decimal" placeholder="${x.top ? x.top + "%" : S.state.units}" aria-label="Weight"`))
+  if (fields) cells = repsFirst(fields).map((f) => (f === "w" && isBand(e.kind)) || f === "b" ? bandSel() : f === "w" ? (isBW(e.kind) ? inp("w", x.w > 0 ? fmt(x.w) : "", `inputmode="decimal" placeholder="+0" aria-label="Added weight"`) : inp("w", x.w ? fmt(x.w) : "", `inputmode="decimal" placeholder="${x.top ? x.top + "%" : S.state.units}" aria-label="Weight"`))
       : f === "r" ? inp("r", x.r ?? "", `inputmode="numeric" placeholder="${x.rr ? x.rr : x.t === "f" ? "max" : "reps"}" aria-label="Reps${x.rr ? ", target " + x.rr : ""}"`)
       : f === "s" ? inp("s", x.s ? mmss(x.s) : "", `inputmode="numeric" placeholder="sec" aria-label="Time: seconds (e.g. 30) or m:ss"`)
       : f === "d" ? inp("d", x.d ? fmt(x.d) : "", `inputmode="decimal" placeholder="dist" aria-label="Distance"`)
       : inp("h", x.h ? fmt(x.h) : "", `inputmode="decimal" placeholder="in" aria-label="Height in inches"`)).join("");
-  else if (e.track === "wr" && isBand(e.kind)) cells = bandSel() + inp("r", x.r ?? "", `inputmode="numeric" placeholder="${x.rr || "reps"}" aria-label="Reps"`);
-  else if (e.track === "wr") cells = (isBW(e.kind) ? inp("w", x.w > 0 ? fmt(x.w) : "", `inputmode="decimal" placeholder="+0" aria-label="Added weight"`) : inp("w", fmt(x.w), `inputmode="decimal" aria-label="Weight"`)) + inp("r", x.r ?? "", `inputmode="numeric" aria-label="Reps"`);
+  else if (e.track === "wr" && isBand(e.kind)) cells = inp("r", x.r ?? "", `inputmode="numeric" placeholder="${x.rr || "reps"}" aria-label="Reps"`) + bandSel();
+  else if (e.track === "wr") cells = inp("r", x.r ?? "", `inputmode="numeric" aria-label="Reps"`) + (isBW(e.kind) ? inp("w", x.w > 0 ? fmt(x.w) : "", `inputmode="decimal" placeholder="+0" aria-label="Added weight"`) : inp("w", fmt(x.w), `inputmode="decimal" aria-label="Weight"`));
   else if (e.track === "time") cells = inp("s", mmss(x.s), `inputmode="numeric" aria-label="Time, minutes:seconds"`);
   else if (e.track === "dt") cells = inp("d", fmt(x.d), `inputmode="decimal" aria-label="Distance in ${distUnit(e)}"`) + inp("s", mmss(x.s), `inputmode="numeric" aria-label="Time"`);
   else if (e.track === "wd") cells = inp("w", fmt(x.w), `inputmode="decimal" aria-label="Weight"`) + inp("d", fmt(x.d), `inputmode="decimal" aria-label="Distance in ${distUnit(e)}"`);
@@ -1051,7 +1055,7 @@ function renderWorkout() {
 function prevFor(it) { const prev = lastSession(it.ex); return { work: prev ? prev.sets.filter((x) => x.t !== "w") : [], warm: prev ? prev.sets.filter((x) => x.t === "w") : [] }; }
 function heads(it, e) {
   const du = it.rx && it.rx.groups && it.rx.groups[0] && it.rx.groups[0].distUnit;
-  return it.fields ? it.fields.map((f) => ({ b: "Band", w: isBand(e.kind) ? "Band" : isBW(e.kind) ? "+" + S.state.units : S.state.units, r: "Reps", s: "Time", d: du || distUnit(e), h: "Height" }[f])) : e.track === "wr" ? [isBand(e.kind) ? "Band" : isBW(e.kind) ? "+" + S.state.units : S.state.units, "Reps"] : e.track === "time" ? ["Time"] : e.track === "dt" ? [distUnit(e), "Time"] : [S.state.units, distUnit(e)];
+  return it.fields ? repsFirst(it.fields).map((f) => ({ b: "Band", w: isBand(e.kind) ? "Band" : isBW(e.kind) ? "+" + S.state.units : S.state.units, r: "Reps", s: "Time", d: du || distUnit(e), h: "Height" }[f])) : e.track === "wr" ? ["Reps", isBand(e.kind) ? "Band" : isBW(e.kind) ? "+" + S.state.units : S.state.units] : e.track === "time" ? ["Time"] : e.track === "dt" ? [distUnit(e), "Time"] : [S.state.units, distUnit(e)];
 }
 function barPicker(it, e, topW) {
   if (e.kind !== "barbell" || !(it.fields ? it.fields.includes("w") : e.track === "wr")) return "";
@@ -1060,7 +1064,7 @@ function barPicker(it, e, topW) {
 }
 function exHeadHTML(it, ei, e, lab) {
   const pin = S.state.exNotes[it.ex];
-  return `<div class="kind">${lab ? `<span class="glabel">${esc(lab)}</span> ` : ""}${esc(e.muscle)} · ${esc(e.kind)}</div><button class="ex-name-btn" data-act="info" data-id="${esc(it.ex)}" aria-label="How to do ${esc(e.name)}, history and notes"><span class="ex-name">${esc(e.name)}</span></button><button class="res-btn" data-act="info" data-id="${esc(it.ex)}" aria-label="${esc(e.name)}: how-to video, your history and notes">▶ How-to · History · Notes</button>
+  return `<div class="kind">${lab ? `<span class="glabel">${esc(lab)}</span> ` : ""}${esc(e.muscle)} · ${esc(e.kind)}</div><button class="ex-name-btn" data-act="info" data-id="${esc(it.ex)}" aria-label="How to do ${esc(e.name)}, history and notes"><span class="ex-name">${esc(e.name)}</span></button><button class="res-btn" data-act="info" data-id="${esc(it.ex)}" aria-label="${esc(e.name)}: how-to video, your history and notes"><span class="res-play" aria-hidden="true">▶</span> How-to · History · Notes</button>
     ${it.rx ? `<div class="ex-scheme rx-line">Plan: ${PP.richText(rxText(it.rx, !!lab))}</div>${it.rx.note ? `<div class="rx-note">${PP.richText(it.rx.note)}</div>` : ""}` : `<div class="ex-scheme">${esc(schemeLabel(e))}${e.track === "wr" ? " reps" : ""}${e.fails ? ` · <span style="color:var(--warn)">${e.fails} prior miss${e.fails > 1 ? "es" : ""}</span>` : ""}</div>`}
     ${pin ? `<button class="pin" data-act="info" data-id="${esc(it.ex)}" data-tab="notes"><b>My note:</b> ${esc(pin)}</button>` : ""}`;
 }
@@ -1112,42 +1116,44 @@ function groupCardHTML(a, g) {
   </section>`;
 }
 // "About 32 clothes dryers": an everyday thing about as heavy as what was lifted (weights are rough averages).
-const HEAVY_THINGS = [["clothes dryer", "clothes dryers", 125], ["washing machine", "washing machines", 170], ["refrigerator", "refrigerators", 250], ["grand piano", "grand pianos", 1000], ["upright piano", "upright pianos", 450], ["black bear", "black bears", 300], ["gorilla", "gorillas", 350], ["motorcycle", "motorcycles", 450], ["golden retriever", "golden retrievers", 70], ["microwave", "microwaves", 35], ["bowling ball", "bowling balls", 14], ["car tire", "car tires", 22], ["horse", "horses", 1000], ["dairy cow", "dairy cows", 1400], ["small car", "small cars", 2600], ["pumpkin (giant)", "giant pumpkins", 1500], ["vending machine", "vending machines", 600], ["hot tub (empty)", "empty hot tubs", 700]];
-function compareTo(lb) {
-  if (!(lb > 0)) return "";
-  const fits = HEAVY_THINGS.filter(([, , w]) => lb / w >= 2 && lb / w <= 250); if (!fits.length) return "";
-  const [one, many, w] = fits[Math.floor(Math.random() * fits.length)], n = Math.round((lb / w) * 10) / 10;
-  return `${n >= 10 ? Math.round(n) : n} ${n === 1 ? one : many}`;
-}
 function renderSummary() {
-  const sm = S.ui.summary;
-  const lines = sm.results.map((r) => {
-    if (r.skipped) return `<div class="line"><span>${esc(r.name)}</span><span class="pill">Skipped</span></div>`;
-    const e = getEx(r.ex);
-    const sets = PP.groupSets(r.sets.map((x) => setText(e, x))).join(", ");
-    let pill = "";
-    if (r.rx) pill = `<span class="pill">Plan: ${esc(rxText(r.rx))}</span>`;
-    else if (r.track === "wr") pill = r.outcome === "up" ? `<span class="pill good">Next: ${esc(weightLabel(e, r.next))}</span>`
-      : r.outcome === "top" ? `<span class="pill good">Top of range. Add reps or load</span>`
-      : r.outcome === "build" ? `<span class="pill">Same weight, chase ${r.repsMax}s</span>`
-      : r.outcome === "deload" ? `<span class="pill warn">Deload to ${esc(weightLabel(e, r.next))}</span>`
-      : r.outcome === "repeat" ? `<span class="pill warn">Repeat ${esc(weightLabel(e, r.next))}</span>` : `<span class="pill">Warm-ups only</span>`;
-    return `<div class="line"><span><b>${esc(r.name)}</b><br><span class="sub num">${esc(sets)}</span>${CL.user && sm.wid ? `<br><button class="btn small ghost" data-act="fc" data-ex="${esc(r.ex)}" data-w="${esc(sm.wid)}">🎥 Send a form check</button>` : ""}</span>${pill}</div>`;
-  }).join("");
-  const u = S.state.units;
+  const sm = S.ui.summary, u = S.state.units, w = sm.wid && S.workouts.find((x) => x.id === sm.wid);
+  const vol = w ? exactVolume(w) : sm.volume || 0;
   const prs = sm.prs.length ? `<section class="panel"><h2>New records</h2>${sm.prs.map((p) => `<div class="row"><span class="pr">PR</span><span>${esc(p)}</span></div>`).join("")}</section>` : "";
   const maxes = (sm.maxes || []).length ? `<section class="panel"><h2>New 5-rep max${sm.maxes.length > 1 ? "es" : ""}</h2>${sm.maxes.map((m) => `<div class="row"><span class="pr">5RM</span><span><b>${esc(m.name)}: ${fmt(m.rm5)} ${u}</b>${m.prev ? ` <span class="sub">(was ${fmt(m.prev)})</span>` : ""}<br><span class="sub">${m.coach ? `Saved. Your program’s target max could go up to ${fmt(m.suggested)} ${u}; change it in Profile when you’re ready.` : `Your estimated max is now ${fmt(m.suggested)} ${u}.`}</span></span></div>`).join("")}</section>` : "";
-  const stats = `<section class="panel"><div class="stats"><div><span class="k">Total lifted</span><b class="num">${(sm.volume || 0).toLocaleString()} ${u}</b></div><div><span class="k">Working sets</span><b class="num">${sm.sets || 0}</b></div><div><span class="k">Time</span><b class="num">${sm.minutes} min</b></div><div><span class="k">New PRs</span><b class="num">${sm.prs.length + (sm.maxes || []).length}</b></div></div></section>`;
-  const lbTotal = Math.round((sm.volume || 0) * (u === "kg" ? 2.20462262 : 1));
-  if (sm.cmp === undefined) sm.cmp = compareTo(lbTotal); // picked once, so it doesn't change on redraw
-  const hero = `<section class="celebrate" role="status"><div class="big">Nice work!</div><div class="what">${esc(sm.name)} done</div>
-      ${sm.volume ? `<div class="total num">${(sm.volume || 0).toLocaleString()} <small>${u} lifted</small></div>${sm.cmp ? `<div class="cmp">That’s about ${esc(sm.cmp)}</div><div class="approx">approximate</div>` : ""}` : ""}</section>`;
-  return `${hero}
+  const stats = `<section class="panel"><div class="stats"><div><span class="k">Total lifted</span><b class="num">${PPVictory.exact(vol)} ${u}</b></div><div><span class="k">Working sets</span><b class="num">${sm.sets || 0}</b></div><div><span class="k">Time</span><b class="num">${sm.minutes} min</b></div><div><span class="k">Exercises</span><b class="num">${sm.results.filter((r) => !r.skipped).length}</b></div></div></section>`;
+  const blocks = w ? doneBlocksHTML(w, { results: sm.results }) : sm.results.map((r) => `<div class="dw-ex"><b class="dw-name">${esc(r.name)}</b><ul class="dw-sets">${PP.groupSets(r.sets.map((x) => setText(getEx(r.ex), x))).map((x) => `<li class="num">${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  return `${header(`${esc(dateLabel(w ? w.date : Date.now()))} · saved`, esc(sm.name))}
     ${stats}${maxes}${prs}
-    <section class="panel summary"><h2>Results</h2>${lines}</section>
-    ${COACH_Q !== null ? `<p class="note">Saved to ${esc(S.coachClient ? S.coachClient.name : "the client")}’s account, recorded by you. It shows in their history and the coaches’ Feed.</p>` : sm.coach ? `<p class="note">Saved to your program on this phone.</p>` : ""}
-    <div class="row end"><button class="btn primary" data-act="summary-done">Done</button></div>`;
+    <section class="panel summary"><h2>Your workout</h2><div class="dw-list">${blocks}</div></section>
+    ${sm.coach ? `<p class="note">Saved to your program on this phone.</p>` : ""}
+    <div class="row end"><button class="btn small ghost" data-act="victory-again">Show the celebration again</button><button class="btn primary" data-act="summary-done">Done</button></div>`;
 }
+// QA-021: the full-screen celebration after saving (over everything), with a shareable card. GO ME! closes it onto the workout above.
+function renderVictory() {
+  let host = document.getElementById("victory");
+  const sm = S.ui.summary, show = sm && !sm.seen && S.ui.view === "workout";
+  if (!show) { if (host) host.remove(); return; }
+  if (!host) { host = document.createElement("div"); host.id = "victory"; document.body.appendChild(host); }
+  const u = S.state.units, w = sm.wid && S.workouts.find((x) => x.id === sm.wid), vol = w ? exactVolume(w) : sm.volume || 0;
+  if (sm.cmp === undefined) sm.cmp = PPVictory.pick(u === "kg" ? vol / KG : vol); // picked once; always a whole number of things
+  if (host.dataset.for === sm.wid + ":" + (sm.cmp ? sm.cmp.key : "")) return;
+  host.dataset.for = sm.wid + ":" + (sm.cmp ? sm.cmp.key : "");
+  host.innerHTML = `<div class="victory" role="dialog" aria-modal="true" aria-label="Workout complete">
+    <div class="v-brand" aria-label="Lift Log"><svg viewBox="0 0 124 44" width="62" height="22" aria-hidden="true"><g fill="currentColor"><rect x="0" y="14" width="10" height="16" rx="3"/><rect x="10" y="2" width="14" height="40" rx="3"/><rect x="26" y="8" width="10" height="28" rx="3"/><rect x="36" y="19" width="52" height="6" rx="3"/><rect x="88" y="8" width="10" height="28" rx="3"/><rect x="100" y="2" width="14" height="40" rx="3"/><rect x="114" y="14" width="10" height="16" rx="3"/></g></svg><span>LIFT LOG</span></div>
+    <div class="v-big">Nice work!</div>
+    <div class="v-what">${esc(sm.name)}</div>
+    ${vol > 0 ? `<div class="v-total num">${PPVictory.exact(vol)} <small>${u}</small></div><div class="v-lifted">lifted</div>` : `<div class="v-total">Done!</div>`}
+    ${sm.cmp ? `<div class="v-art">${PPVictory.svg(sm.cmp.key, "#1d1e20", 240)}</div><div class="v-cmp">That’s about ${esc(sm.cmp.text)}!</div>` : ""}
+    <div class="v-actions"><button class="btn v-btn" data-act="victory-share">Share</button><button class="btn v-btn" data-act="victory-save">Save image</button></div>
+    <button class="btn v-go" data-act="victory-done">GO ME!</button></div>`;
+}
+async function victoryCard() {
+  const sm = S.ui.summary, u = S.state.units, w = sm && sm.wid && S.workouts.find((x) => x.id === sm.wid); if (!sm) return null;
+  const vol = w ? exactVolume(w) : sm.volume || 0;
+  return PPVictory.card({ title: sm.name, total: vol > 0 ? PPVictory.exact(vol) : "", units: vol > 0 ? u : "", cmp: sm.cmp, date: dateLabel(w ? w.date : Date.now()), brand: "LIFT LOG", footer: "LIFT LOG" });
+}
+function saveBlob(blob, name) { const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500); }
 
 /* ================= Program tab ================= */
 function renderProgram() {
@@ -1233,18 +1239,35 @@ function planDiff(e) {
   if (reps) why.push("different reps"); if (wt) why.push("different weight"); if (band) why.push("different bands");
   return why;
 }
+// QA-029: a finished workout, one exercise per block across the full width: name, then what was planned (the coach's
+// words, wrapping freely), then what was done, one set group per line (sets × reps @ weight), then notes/actions.
+function outcomePill(r, e) {
+  if (r.track !== "wr") return "";
+  return r.outcome === "up" ? `<span class="pill good">Next time: ${esc(weightLabel(e, r.next))}</span>`
+    : r.outcome === "top" ? `<span class="pill good">Top of range. Add reps or load</span>`
+    : r.outcome === "build" ? `<span class="pill">Same weight, chase ${r.repsMax}s</span>`
+    : r.outcome === "deload" ? `<span class="pill warn">Deload to ${esc(weightLabel(e, r.next))}</span>`
+    : r.outcome === "repeat" ? `<span class="pill warn">Repeat ${esc(weightLabel(e, r.next))}</span>` : "";
+}
+function doneBlocksHTML(w, opts = {}) {
+  return (w.exercises || []).map((raw) => {
+    if (raw.question) return `<div class="dw-ex"><b class="dw-name">${esc(raw.name || (meta(raw.ex) || {}).name || "Question")}</b><div class="dw-txt">${esc(raw.answer || "(no answer)")}</div></div>`;
+    const e = { ...wEx(raw, w), rx: raw.rx || null }, warm = e.sets.filter((x) => x.t === "w"), work = e.sets.filter((x) => x.t !== "w"), why = planDiff(e);
+    const rows = PP.groupSets(work.map((x) => setText(e, x))), r = (opts.results || []).find((x) => x.ex === raw.ex);
+    return `<div class="dw-ex${why.length ? " diff" : ""}">
+      <div class="dw-top"><b class="dw-name">${raw.group ? `<span class="glabel">${esc(String(raw.group))}</span> ` : ""}${esc(e.name)}</b>${why.length ? `<span class="pill chg">Changed</span>` : e.rx ? `<span class="pill good">As planned</span>` : ""}</div>
+      ${e.rx ? `<div class="dw-plan"><div class="dw-k">Planned</div><div class="dw-txt">${PP.richText(rxText(e.rx))}</div>${e.rx.note ? `<div class="dw-txt rx-note">${PP.richText(e.rx.note)}</div>` : ""}</div>` : ""}
+      <div class="dw-did"><div class="dw-k">Did</div>${rows.length ? `<ul class="dw-sets">${rows.map((x) => `<li class="num">${esc(x)}</li>`).join("")}</ul>` : `<span class="sub">No sets logged</span>`}${warm.length ? `<div class="sub dw-warm">Warm-up: ${esc(PP.groupSets(warm.map((x) => setText(e, x))).join(", "))}</div>` : ""}</div>
+      ${why.length ? `<div class="dw-why">${esc(why.join(" · "))}</div>` : ""}${r && !raw.rx ? outcomePill(r, e) : ""}${e.note ? `<div class="sub dw-txt">Your note: “${esc(e.note)}”</div>` : ""}
+      ${opts.fc ? `<button class="btn small ghost fc-btn" data-act="fc" data-ex="${esc(raw.ex)}" data-w="${esc(w.id)}">🎥 Send a form check</button>` : ""}</div>`;
+  }).join("");
+}
+// The total weight moved in working sets (weight × reps), exactly as logged.
+const exactVolume = (w) => (w.exercises || []).reduce((n, ex) => n + (ex.sets || []).filter((x) => x.t !== "w").reduce((m, x) => m + (+x.w || 0) * (+x.r || 0), 0), 0);
 function renderDoneW(w) {
   const pr = program(); let day = null;
   if (w.prog && pr && w.prog.id === pr.id && pr.weeks[w.prog.w]) day = (w.prog.did && pr.weeks[w.prog.w].days.find((x) => x.id === w.prog.did)) || pr.weeks[w.prog.w].days[w.prog.d] || null;
-  const exs = (w.exercises || []).map((raw) => {
-    if (raw.question) return `<div class="dw-ex"><b>${esc(raw.name || (meta(raw.ex) || {}).name || "Question")}</b><div class="dw-did">${esc(raw.answer || "(no answer)")}</div></div>`;
-    const e = { ...wEx(raw, w), rx: raw.rx || null }, warm = e.sets.filter((x) => x.t === "w"), work = e.sets.filter((x) => x.t !== "w"), why = planDiff(e);
-    const did = PP.groupSets(work.map((x) => setText(e, x))).join(", ");
-    return `<div class="dw-ex${why.length ? " diff" : ""}"><div class="row"><b class="grow">${raw.group ? `<span class="glabel">${esc(String(raw.group))}</span> ` : ""}${esc(e.name)}</b>${why.length ? `<span class="pill chg">Changed</span>` : e.rx ? `<span class="pill good">As planned</span>` : ""}</div>
-      ${e.rx ? `<div class="dw-plan"><span class="dw-k">Planned</span> ${PP.richText(rxText(e.rx))}</div>${e.rx.note ? `<div class="rx-note">${PP.richText(e.rx.note)}</div>` : ""}` : ""}
-      <div class="dw-did"><span class="dw-k">Did</span> ${did ? esc(did) : `<span class="sub">no sets logged</span>`}${warm.length ? `<div class="sub">Warm-up: ${esc(PP.groupSets(warm.map((x) => setText(e, x))).join(", "))}</div>` : ""}</div>
-      ${why.length ? `<div class="dw-why">${esc(why.join(" · "))}</div>` : ""}${e.note ? `<div class="sub">Your note: “${esc(e.note)}”</div>` : ""}</div>`;
-  }).join("");
+  const exs = doneBlocksHTML(w);
   return `<div class="sheet-wrap" data-act="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Finished workout">
     <div class="row"><div class="grow"><span class="sub">${esc(dateLabel(w.date))}${w.minutes ? ` · ${w.minutes} min` : ""}${w.recordedBy ? ` · recorded by ${esc(w.recordedBy)}` : ""}</span><h2>${esc(wName(w))}</h2></div><button class="btn small ghost" data-act="sheet-close">Close</button></div>
     ${day && day.note ? `<div class="coach-note">${PP.richText(day.note)}</div>` : ""}${day && day.warmup ? `<div class="coach-note"><b>Warm-up:</b> ${PP.richText(day.warmup)}</div>` : ""}
@@ -1587,7 +1610,7 @@ function render() {
   $("#app").innerHTML = v === "history" ? renderHistory() : v === "program" ? renderProgram() : v === "setup" ? renderSetup() : v === "plan" ? renderPlan() : v === "coach" ? renderCoach() : renderWorkout();
   if (focusedId && focusedId !== "pick-q") { const el = document.getElementById(focusedId); if (el && el.closest("#app")) el.focus(); }
   if (S.ui.summary && S.ui.summary.confetti && v === "workout") { S.ui.summary.confetti = false; confetti(); }
-  syncRest(); watchUpdate();
+  syncRest(); watchUpdate(); renderVictory();
 }
 const VIEWS = ["workout", "program", "plan", "history", "coach", "setup"];
 function route() {
@@ -1681,6 +1704,15 @@ document.addEventListener("click", async (ev) => {
       }
       render(); break; }
     case "summary-done": S.ui.summary = null; render(); break;
+    case "victory-done": if (S.ui.summary) { S.ui.summary.seen = true; renderVictory(); window.scrollTo(0, 0); } break;
+    case "victory-again": if (S.ui.summary) { S.ui.summary.seen = false; const h = document.getElementById("victory"); if (h) h.dataset.for = ""; renderVictory(); } break;
+    case "victory-save": { const blob = await victoryCard(); if (blob) { saveBlob(blob, `nice-work-${todayISO()}.png`); toast("Image saved."); } break; }
+    case "victory-share": {
+      const blob = await victoryCard(); if (!blob) break;
+      const file = new File([blob], `nice-work-${todayISO()}.png`, { type: "image/png" });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Nice work!" }); break; } } catch (e) { if (e && e.name === "AbortError") break; }
+      saveBlob(blob, file.name); toast("Sharing isn’t available here, so the image was saved instead."); break;
+    }
     case "add-ex": openPicker(b.dataset.target); break;
     case "view-w": S.ui.viewW = b.dataset.id; renderSheet(); break;
     case "sheet-bg": case "sheet-close": if (S.ui.viewW) { S.ui.viewW = null; renderSheet(); } else if (S.ui.band) closeBand(); else if (S.ui.info) closeInfo(); else closePicker(); break;
