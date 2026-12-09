@@ -20,9 +20,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Saves one finished Lift Log workout to Health Connect, so apps that read it (Lose It, Google Fit…) see the workout and its
+ * Saves finished Lift Log workouts to Health Connect, so apps that read it (Lose It, Google Fit…) see each workout and its
  * calories. Lift Log opens this with  liftlog://health?d={"id","title","start","end","kcal"}  (times in epoch ms) after a
- * workout is finished. It asks for Health Connect permission the first time, saves, shows a short message and closes,
+ * workout is finished, or with  d={"items":[…same…]}  to send past workouts in one go. It asks for Health Connect permission the first time, saves, shows a short message and closes,
  * leaving the user back in Lift Log. Saving the same workout again replaces it (same clientRecordId), never duplicates it.
  */
 class HealthSaveActivity : ComponentActivity() {
@@ -53,36 +53,51 @@ class HealthSaveActivity : ComponentActivity() {
         }
     }
 
+    private fun records(p: JSONObject): List<androidx.health.connect.client.records.Record> {
+        val id = p.optString("id").ifEmpty { "w" + p.optLong("start") }
+        val start = Instant.ofEpochMilli(p.getLong("start"))
+        var end = Instant.ofEpochMilli(p.getLong("end"))
+        if (!end.isAfter(start)) end = start.plusSeconds(60)
+        val zone = ZoneId.systemDefault().rules
+        val title = p.optString("title").ifEmpty { "Lift Log workout" }
+        val out = mutableListOf<androidx.health.connect.client.records.Record>(
+            ExerciseSessionRecord(
+                startTime = start, startZoneOffset = zone.getOffset(start),
+                endTime = end, endZoneOffset = zone.getOffset(end),
+                exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+                title = title,
+                metadata = Metadata.manualEntry(clientRecordId = "liftlog-session-$id", clientRecordVersion = 1),
+            )
+        )
+        val kcal = p.optDouble("kcal", 0.0)
+        if (kcal > 0) out.add(
+            ActiveCaloriesBurnedRecord(
+                startTime = start, startZoneOffset = zone.getOffset(start),
+                endTime = end, endZoneOffset = zone.getOffset(end),
+                energy = Energy.kilocalories(kcal),
+                metadata = Metadata.manualEntry(clientRecordId = "liftlog-kcal-$id", clientRecordVersion = 1),
+            )
+        )
+        return out
+    }
+
     private fun save() {
         val p = payload ?: return done("Nothing to send.")
         lifecycleScope.launch {
             try {
-                val id = p.optString("id").ifEmpty { "w" + p.optLong("start") }
-                val start = Instant.ofEpochMilli(p.getLong("start"))
-                var end = Instant.ofEpochMilli(p.getLong("end"))
-                if (!end.isAfter(start)) end = start.plusSeconds(60)
-                val zone = ZoneId.systemDefault().rules
-                val title = p.optString("title").ifEmpty { "Lift Log workout" }
-                val records = mutableListOf<androidx.health.connect.client.records.Record>(
-                    ExerciseSessionRecord(
-                        startTime = start, startZoneOffset = zone.getOffset(start),
-                        endTime = end, endZoneOffset = zone.getOffset(end),
-                        exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
-                        title = title,
-                        metadata = Metadata.manualEntry(clientRecordId = "liftlog-session-$id", clientRecordVersion = 1),
-                    )
-                )
-                val kcal = p.optDouble("kcal", 0.0)
-                if (kcal > 0) records.add(
-                    ActiveCaloriesBurnedRecord(
-                        startTime = start, startZoneOffset = zone.getOffset(start),
-                        endTime = end, endZoneOffset = zone.getOffset(end),
-                        energy = Energy.kilocalories(kcal),
-                        metadata = Metadata.manualEntry(clientRecordId = "liftlog-kcal-$id", clientRecordVersion = 1),
-                    )
-                )
-                HealthConnectClient.getOrCreate(this@HealthSaveActivity).insertRecords(records)
-                done(if (kcal > 0) "Sent to Health Connect: $title, ${kcal.toInt()} kcal." else "Sent to Health Connect: $title.")
+                val items = p.optJSONArray("items")
+                val list = if (items != null) (0 until items.length()).map { items.getJSONObject(it) } else listOf(p)
+                val client = HealthConnectClient.getOrCreate(this@HealthSaveActivity)
+                var sent = 0
+                for (chunk in list.chunked(100)) { // keeps each request well under Health Connect's limits
+                    client.insertRecords(chunk.flatMap { records(it) })
+                    sent += chunk.size
+                }
+                done(when {
+                    items != null -> "Sent $sent workout${if (sent == 1) "" else "s"} to Health Connect."
+                    p.optDouble("kcal", 0.0) > 0 -> "Sent to Health Connect: ${p.optString("title")}, ${p.optDouble("kcal").toInt()} kcal."
+                    else -> "Sent to Health Connect: ${p.optString("title")}."
+                })
             } catch (e: Exception) { done("Couldn’t save to Health Connect: ${e.message}") }
         }
     }

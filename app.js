@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.5.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -952,14 +952,26 @@ function bodyKg() { // latest logged bodyweight, else a typical 80 kg
 // Strength training at a moderate effort is about 5 METs: kcal ≈ 5 × kg × hours.
 const workoutKcal = (w) => Math.round(5 * bodyKg().kg * Math.max(1, w.minutes || 0) / 60);
 function hcAuto() { const sm = S.ui.summary, w = sm && sm.wid && S.workouts.find((x) => x.id === sm.wid); if (w && S.state.hcAuto && inApk()) { healthSend(w); render(); } }
-function healthSend(w) {
-  if (!w || !inApk()) return false;
-  const start = Date.parse(w.date), end = start + Math.max(1, w.minutes || 0) * 60000;
-  const d = JSON.stringify({ id: w.id, title: wName(w), start, end, kcal: workoutKcal(w) });
+const hcItem = (w) => { const start = Date.parse(w.date); return { id: w.id, title: wName(w), start, end: start + Math.max(1, w.minutes || 0) * 60000, kcal: workoutKcal(w) }; };
+const hcUnsent = () => S.workouts.filter((w) => !w.hcSent && (w.exercises || []).length && Date.parse(w.date) > 0);
+const HC_BATCH = 150; // workouts per hand-off (keeps the link a sensible size); more just takes another tap
+function healthSendPast() { // past workouts not sent yet, oldest first
+  if (!inApk()) return false;
+  const list = hcUnsent().sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, HC_BATCH); if (!list.length) { toast("Every workout is already in Health Connect."); return false; }
+  const now = new Date().toISOString(); for (const w of list) w.hcSent = now; saveWorkouts();
+  hcOpen(JSON.stringify({ items: list.map(hcItem) }));
+  return true;
+}
+function hcOpen(d) {
   const back = location.origin + location.pathname + "#hc-update";
-  w.hcSent = new Date().toISOString(); saveWorkouts();
   const url = `intent://health?d=${encodeURIComponent(d)}#Intent;scheme=liftlog;package=${APK_ID};S.browser_fallback_url=${encodeURIComponent(back)};end`;
   (window.__llOpen || ((u) => { location.href = u; }))(url); // (a test can watch this)
+}
+function healthSend(w) {
+  if (!w || !inApk()) return false;
+  const d = JSON.stringify(hcItem(w));
+  w.hcSent = new Date().toISOString(); saveWorkouts();
+  hcOpen(d);
   return true;
 }
 if (location.hash === "#hc-update") setTimeout(() => toast("Update the Lift Log Android app to send workouts to Health Connect."), 600);
@@ -1660,7 +1672,9 @@ function renderSetup() {
     </section>
     ${inApk() ? `<section class="panel"><h2>Health Connect (Lose It)</h2>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="hcAuto" ${st.hcAuto ? "checked" : ""}><span><b>Send finished workouts to Health Connect</b><br><span class="sub">Lose It, and other apps connected to Health Connect, then see each workout and its calories. The first time, Android asks you to allow it. You can also send any workout from its Details.</span></span></label>
-      <span class="note">Calories are estimated from the workout’s length and your latest logged bodyweight${bodyKg().logged ? "" : " (none logged yet, so 80 kg is used)"}. In Lose It, connect Health Connect under its Apps &amp; Devices settings.</span></section>` : ""}
+      <span class="note">Calories are estimated from the workout’s length and your latest logged bodyweight${bodyKg().logged ? "" : " (none logged yet, so 80 kg is used)"}. In Lose It, connect Health Connect under its Apps &amp; Devices settings.</span>
+      <div class="row"><span class="grow sub">${hcUnsent().length ? `${hcUnsent().length} past workout${hcUnsent().length === 1 ? "" : "s"} not sent yet${hcUnsent().length > HC_BATCH ? ` (sent ${HC_BATCH} at a time)` : ""}.` : "All your workouts are in Health Connect."}</span>${hcUnsent().length ? `<button class="btn small" data-act="hc-past">Send past workouts</button>` : ""}</div>
+      <span class="note">Sending again never makes duplicates: a workout already in Health Connect is just updated.</span></section>` : ""}
     <section class="panel"><h2>Watch</h2>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watch" ${st.watch ? "checked" : ""}><span><b>Show workouts on my watch and lock screen</b><br><span class="sub">Uses your phone’s music controls, so it works on Apple Watch, Wear OS, headphones and car screens. They show the next set and count down your rest. <b>⏭</b> marks the set done, <b>⏮</b> undoes the last one, <b>⏯</b> ends the rest early. While it’s on, music playing on this phone pauses.</span></span></label>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watchAlert" ${st.watchAlert ? "checked" : ""}><span><b>Tap my wrist when rest is up</b><br><span class="sub">A notification your phone passes to your watch. On Android and Wear OS it has “✓ Set done” and “+30 s” buttons.${/iPhone|iPad/.test(navigator.userAgent) ? " On iPhone this needs Lift Log added to your Home Screen, and works best with the setting above on." : ""}</span></span></label>
@@ -1797,6 +1811,7 @@ document.addEventListener("click", async (ev) => {
       }
       render(); break; }
     case "summary-done": S.ui.summary = null; render(); break;
+    case "hc-past": healthSendPast(); render(); break;
     case "hc-send": { const w = S.workouts.find((x) => x.id === b.dataset.id); if (w) { healthSend(w); render(); } break; }
     case "r2p-open": r2pOpen(); break;
     case "r2p-ordered": S.ui.r2p.ordered = b.checked; renderSheet(); break;
