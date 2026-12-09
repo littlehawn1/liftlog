@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.6.0";
+const APP_VERSION = "2.7.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -976,15 +976,15 @@ function hcOpenRaw(what) {
   return true;
 }
 function hcWeightIn() {
-  const v = decodeURIComponent(location.hash.slice(5)); let msg;
+  const scale = location.hash.startsWith("#scw="), v = decodeURIComponent(location.hash.slice(5)); let msg;
   const [kgS, msS] = v.split(","), kg = parseFloat(kgS), ms = Number(msS);
   if (kg > 0 && ms > 0) {
     const d = new Date(ms), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const u = S.state.units, w = Math.round((u === "kg" ? kg : kg / KG) * 10) / 10;
-    S.days[day] = { ...(S.days[day] || {}), weight: w, wu: u, wsrc: "hc" }; saveDays();
-    S.state.hcWeightAt = Date.now(); saveState();
-    msg = `Got your weight from Health Connect: ${w} ${u} (${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}).`;
-  } else msg = "Health Connect had no weight to share. Log one in Lose It, then try again.";
+    S.days[day] = { ...(S.days[day] || {}), weight: w, wu: u, wsrc: scale ? "scale" : "hc" }; saveDays();
+    if (!scale) { S.state.hcWeightAt = Date.now(); saveState(); }
+    msg = scale ? `Weighed in: ${w} ${u}. Saved as today’s bodyweight.` : `Got your weight from Health Connect: ${w} ${u} (${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}).`;
+  } else msg = scale ? "No weight came from the scale. Try again." : "Health Connect had no weight to share. Log one in Lose It, then try again.";
   history.replaceState(null, "", location.pathname + location.search + "#setup");
   route(); setTimeout(() => toast(msg), 300);
 }
@@ -992,7 +992,7 @@ function hcWeightLine() {
   const ds = Object.keys(S.days || {}).filter((d) => S.days[d].weight > 0).sort(), last = ds[ds.length - 1];
   if (!last) return "Lift Log can use the weight you log in Lose It.";
   const x = S.days[last];
-  return `Weight used: ${x.weight} ${x.wu || S.state.units} on ${new Date(last + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}${x.wsrc === "hc" ? " (from Health Connect)" : ""}.`;
+  return `Weight used: ${x.weight} ${x.wu || S.state.units} on ${new Date(last + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}${x.wsrc === "hc" ? " (from Health Connect)" : x.wsrc === "scale" ? " (from your scale)" : ""}.`;
 }
 function hcOpen(d) {
   const back = location.origin + location.pathname + "#hc-update";
@@ -1706,6 +1706,7 @@ function renderSetup() {
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="hcAuto" ${st.hcAuto ? "checked" : ""}><span><b>Send finished workouts to Health Connect</b><br><span class="sub">Lose It, and other apps connected to Health Connect, then see each workout and its calories. The first time, Android asks you to allow it. You can also send any workout from its Details.</span></span></label>
       <span class="note">Calories are estimated from the workout’s length and your latest logged bodyweight${bodyKg().logged ? "" : " (none logged yet, so 80 kg is used)"}. In Lose It, connect Health Connect under its Apps &amp; Devices settings.</span>
       <div class="row"><span class="grow sub">${hcWeightLine()}</span><button class="btn small" data-act="hc-weight">Get my weight</button></div>
+      <div class="row"><span class="grow sub">Have a Yunmai scale? Close the Yunmai app, tap Weigh in, then step on the scale.</span><button class="btn small primary" data-act="scale-weigh">Weigh in</button></div>
       <div class="row"><span class="grow sub">${hcUnsent().length ? `${hcUnsent().length} past workout${hcUnsent().length === 1 ? "" : "s"} not sent yet${hcUnsent().length > HC_BATCH ? ` (sent ${HC_BATCH} at a time)` : ""}.` : "All your workouts have been sent. If Health Connect doesn’t show them, send them all again."}</span>${hcUnsent().length ? `<button class="btn small" data-act="hc-past">Send past workouts</button>` : `<button class="btn small ghost" data-act="hc-resend">Send all again</button>`}</div>
       <span class="note">Sending again never makes duplicates: a workout already in Health Connect is just updated.</span></section>` : ""}
     <section class="panel"><h2>Watch</h2>
@@ -1754,7 +1755,7 @@ function render() {
 }
 const VIEWS = ["workout", "program", "plan", "history", "coach", "setup"];
 function route() {
-  if (location.hash.startsWith("#hcw=")) return hcWeightIn();
+  if (location.hash.startsWith("#hcw=") || location.hash.startsWith("#scw=")) return hcWeightIn();
   const h = location.hash.replace("#", "");
   S.ui.view = VIEWS.includes(h) ? h : "workout";
   S.ui.confirm = null; S.ui.msg = "";
@@ -1847,6 +1848,7 @@ document.addEventListener("click", async (ev) => {
     case "summary-done": S.ui.summary = null; render(); break;
     case "hc-past": healthSendPast(); render(); break;
     case "hc-weight": hcOpenRaw("weight"); break;
+    case "scale-weigh": if (inApk()) (window.__llOpen || ((u) => { location.href = u; }))(`intent://scale?u=${S.state.units === "kg" ? "kg" : "lb"}#Intent;scheme=liftlog;package=${APK_ID};S.browser_fallback_url=${encodeURIComponent(location.origin + location.pathname + "#hc-update")};end`); break;
     case "hc-resend": for (const w of S.workouts) delete w.hcSent; saveWorkouts(); healthSendPast(); render(); break;
     case "hc-send": { const w = S.workouts.find((x) => x.id === b.dataset.id); if (w) { healthSend(w); render(); } break; }
     case "r2p-open": r2pOpen(); break;
