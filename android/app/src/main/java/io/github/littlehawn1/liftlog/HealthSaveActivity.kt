@@ -2,6 +2,7 @@ package io.github.littlehawn1.liftlog
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -64,6 +66,12 @@ class HealthSaveActivity : ComponentActivity() {
         }
     }
 
+    // Lift Log times each workout live on the phone, so its records are marked as recorded by the phone, not typed in
+    // (apps such as Lose It may skip hand-entered workouts). VERSION goes up whenever the record format changes, so
+    // sending again replaces the older copy.
+    private val phone = Device(type = Device.TYPE_PHONE, manufacturer = Build.MANUFACTURER, model = Build.MODEL)
+    private companion object { const val VERSION = 2L }
+
     private fun records(p: JSONObject): List<androidx.health.connect.client.records.Record> {
         val id = p.optString("id").ifEmpty { "w" + p.optLong("start") }
         val start = Instant.ofEpochMilli(p.getLong("start"))
@@ -77,7 +85,7 @@ class HealthSaveActivity : ComponentActivity() {
                 endTime = end, endZoneOffset = zone.getOffset(end),
                 exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
                 title = title,
-                metadata = Metadata.manualEntry(clientRecordId = "liftlog-session-$id", clientRecordVersion = 1),
+                metadata = Metadata.activelyRecorded(phone, "liftlog-session-$id", VERSION),
             )
         )
         val kcal = p.optDouble("kcal", 0.0)
@@ -86,7 +94,7 @@ class HealthSaveActivity : ComponentActivity() {
                 startTime = start, startZoneOffset = zone.getOffset(start),
                 endTime = end, endZoneOffset = zone.getOffset(end),
                 energy = Energy.kilocalories(kcal),
-                metadata = Metadata.manualEntry(clientRecordId = "liftlog-kcal-$id", clientRecordVersion = 1),
+                metadata = Metadata.activelyRecorded(phone, "liftlog-kcal-$id", VERSION),
             )
         )
         return out
