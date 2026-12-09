@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.5.0";
+const APP_VERSION = "2.5.1";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -942,8 +942,12 @@ function watchChip() {
 // a strength-training session plus estimated calories. The web page hands it to the app with a liftlog://health link;
 // the app asks for Health Connect permission the first time. Sending the same workout again replaces it, never duplicates.
 const APK_ID = "io.github.littlehawn1.liftlog";
-try { if (String(document.referrer || "").startsWith("android-app://" + APK_ID)) localStorage.setItem("ll.apk", "1"); } catch {}
-const inApk = () => { try { return localStorage.getItem("ll.apk") === "1" && /Android/i.test(navigator.userAgent); } catch { return false; } };
+try {
+  localStorage.removeItem("ll.apk");
+  const q = new URLSearchParams(location.search).get("app");
+  if (q === "android" || String(document.referrer || "").startsWith("android-app://" + APK_ID)) sessionStorage.setItem("ll.apk", "1");
+} catch {}
+const inApk = () => { try { return sessionStorage.getItem("ll.apk") === "1" || new URLSearchParams(location.search).get("app") === "android"; } catch { return false; } };
 function bodyKg() { // latest logged bodyweight, else a typical 80 kg
   const ds = Object.keys(S.days || {}).filter((d) => S.days[d].weight > 0).sort(), last = ds[ds.length - 1];
   if (!last) return { kg: 80, logged: false };

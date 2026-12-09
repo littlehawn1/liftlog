@@ -24,7 +24,7 @@ plugins {
 def twaManifest = [
     applicationId: 'io.github.littlehawn1.liftlog',
     hostName: 'littlehawn1.github.io', // The domain being opened in the TWA.
-    launchUrl: '/liftlog/#workout', // The start path for the TWA. Must be relative to the domain.
+    launchUrl: '/liftlog/?app=android#workout', // The start path for the TWA. Must be relative to the domain.
     name: 'Lift Log', // The application name.
     launcherName: 'Lift Log', // The name shown on the Android Launcher.
     themeColor: '#F07521', // The color used for the status bar.
@@ -58,8 +58,8 @@ android {
         applicationId "io.github.littlehawn1.liftlog"
         minSdkVersion 26 // Health Connect needs Android 8.0+
         targetSdkVersion 36
-        versionCode 3
-        versionName "2.3.0"
+        versionCode 4
+        versionName "2.3.1"
 
         // The name for the application
         resValue "string", "appName", twaManifest.name
