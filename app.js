@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.5.1";
+const APP_VERSION = "2.5.2";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -1677,7 +1677,7 @@ function renderSetup() {
     ${inApk() ? `<section class="panel"><h2>Health Connect (Lose It)</h2>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="hcAuto" ${st.hcAuto ? "checked" : ""}><span><b>Send finished workouts to Health Connect</b><br><span class="sub">Lose It, and other apps connected to Health Connect, then see each workout and its calories. The first time, Android asks you to allow it. You can also send any workout from its Details.</span></span></label>
       <span class="note">Calories are estimated from the workout’s length and your latest logged bodyweight${bodyKg().logged ? "" : " (none logged yet, so 80 kg is used)"}. In Lose It, connect Health Connect under its Apps &amp; Devices settings.</span>
-      <div class="row"><span class="grow sub">${hcUnsent().length ? `${hcUnsent().length} past workout${hcUnsent().length === 1 ? "" : "s"} not sent yet${hcUnsent().length > HC_BATCH ? ` (sent ${HC_BATCH} at a time)` : ""}.` : "All your workouts are in Health Connect."}</span>${hcUnsent().length ? `<button class="btn small" data-act="hc-past">Send past workouts</button>` : ""}</div>
+      <div class="row"><span class="grow sub">${hcUnsent().length ? `${hcUnsent().length} past workout${hcUnsent().length === 1 ? "" : "s"} not sent yet${hcUnsent().length > HC_BATCH ? ` (sent ${HC_BATCH} at a time)` : ""}.` : "All your workouts have been sent. If Health Connect doesn’t show them, send them all again."}</span>${hcUnsent().length ? `<button class="btn small" data-act="hc-past">Send past workouts</button>` : `<button class="btn small ghost" data-act="hc-resend">Send all again</button>`}</div>
       <span class="note">Sending again never makes duplicates: a workout already in Health Connect is just updated.</span></section>` : ""}
     <section class="panel"><h2>Watch</h2>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watch" ${st.watch ? "checked" : ""}><span><b>Show workouts on my watch and lock screen</b><br><span class="sub">Uses your phone’s music controls, so it works on Apple Watch, Wear OS, headphones and car screens. They show the next set and count down your rest. <b>⏭</b> marks the set done, <b>⏮</b> undoes the last one, <b>⏯</b> ends the rest early. While it’s on, music playing on this phone pauses.</span></span></label>
@@ -1816,6 +1816,7 @@ document.addEventListener("click", async (ev) => {
       render(); break; }
     case "summary-done": S.ui.summary = null; render(); break;
     case "hc-past": healthSendPast(); render(); break;
+    case "hc-resend": for (const w of S.workouts) delete w.hcSent; saveWorkouts(); healthSendPast(); render(); break;
     case "hc-send": { const w = S.workouts.find((x) => x.id === b.dataset.id); if (w) { healthSend(w); render(); } break; }
     case "r2p-open": r2pOpen(); break;
     case "r2p-ordered": S.ui.r2p.ordered = b.checked; renderSheet(); break;

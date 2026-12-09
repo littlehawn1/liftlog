@@ -1,6 +1,6 @@
 /* Lift Log service worker: offline app shell + update-on-request.
    Bump VERSION on every release; the new version activates on its own and the app reloads into it when no workout is in progress. */
-const VERSION = "2.5.1";
+const VERSION = "2.5.2";
 const SHELL = `liftlog-shell-${VERSION}`;
 const RUNTIME = "liftlog-runtime";
 const ASSETS = ["./", "index.html", "styles.css", "app.js", "exercises.js", "victory.js", "videos.js", "program.js", "sample.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
