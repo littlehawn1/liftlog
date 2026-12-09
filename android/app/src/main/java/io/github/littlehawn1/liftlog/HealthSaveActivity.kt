@@ -1,0 +1,98 @@
+package io.github.littlehawn1.liftlog
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.units.Energy
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Saves one finished Lift Log workout to Health Connect, so apps that read it (Lose It, Google Fit…) see the workout and its
+ * calories. Lift Log opens this with  liftlog://health?d={"id","title","start","end","kcal"}  (times in epoch ms) after a
+ * workout is finished. It asks for Health Connect permission the first time, saves, shows a short message and closes,
+ * leaving the user back in Lift Log. Saving the same workout again replaces it (same clientRecordId), never duplicates it.
+ */
+class HealthSaveActivity : ComponentActivity() {
+    private val perms = setOf(
+        HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+        HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
+    )
+    private val contract: ActivityResultContract<Set<String>, Set<String>> = PermissionController.createRequestPermissionResultContract()
+    private val ask = registerForActivityResult(contract) { granted ->
+        if (granted.containsAll(perms)) save() else done("Health Connect permission wasn’t given, so the workout wasn’t sent.")
+    }
+    private var payload: JSONObject? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        payload = try { intent?.data?.getQueryParameter("d")?.let { JSONObject(it) } } catch (e: Exception) { null }
+        if (payload == null) { done("Nothing to send."); return }
+        when (HealthConnectClient.getSdkStatus(this)) {
+            HealthConnectClient.SDK_AVAILABLE -> Unit
+            HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> { openStore(); done("Update Health Connect, then send the workout again."); return }
+            else -> { done("Health Connect isn’t available on this phone."); return }
+        }
+        lifecycleScope.launch {
+            try {
+                val granted = HealthConnectClient.getOrCreate(this@HealthSaveActivity).permissionController.getGrantedPermissions()
+                if (granted.containsAll(perms)) save() else ask.launch(perms)
+            } catch (e: Exception) { done("Couldn’t reach Health Connect: ${e.message}") }
+        }
+    }
+
+    private fun save() {
+        val p = payload ?: return done("Nothing to send.")
+        lifecycleScope.launch {
+            try {
+                val id = p.optString("id").ifEmpty { "w" + p.optLong("start") }
+                val start = Instant.ofEpochMilli(p.getLong("start"))
+                var end = Instant.ofEpochMilli(p.getLong("end"))
+                if (!end.isAfter(start)) end = start.plusSeconds(60)
+                val zone = ZoneId.systemDefault().rules
+                val title = p.optString("title").ifEmpty { "Lift Log workout" }
+                val records = mutableListOf<androidx.health.connect.client.records.Record>(
+                    ExerciseSessionRecord(
+                        startTime = start, startZoneOffset = zone.getOffset(start),
+                        endTime = end, endZoneOffset = zone.getOffset(end),
+                        exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+                        title = title,
+                        metadata = Metadata.manualEntry(clientRecordId = "liftlog-session-$id", clientRecordVersion = 1),
+                    )
+                )
+                val kcal = p.optDouble("kcal", 0.0)
+                if (kcal > 0) records.add(
+                    ActiveCaloriesBurnedRecord(
+                        startTime = start, startZoneOffset = zone.getOffset(start),
+                        endTime = end, endZoneOffset = zone.getOffset(end),
+                        energy = Energy.kilocalories(kcal),
+                        metadata = Metadata.manualEntry(clientRecordId = "liftlog-kcal-$id", clientRecordVersion = 1),
+                    )
+                )
+                HealthConnectClient.getOrCreate(this@HealthSaveActivity).insertRecords(records)
+                done(if (kcal > 0) "Sent to Health Connect: $title, ${kcal.toInt()} kcal." else "Sent to Health Connect: $title.")
+            } catch (e: Exception) { done("Couldn’t save to Health Connect: ${e.message}") }
+        }
+    }
+
+    private fun openStore() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding"))) } catch (_: Exception) {}
+    }
+
+    private fun done(message: String) {
+        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+        finish()
+    }
+}

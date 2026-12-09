@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.3.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -936,6 +936,34 @@ function watchChip() {
     : `<button class="watch-chip" data-act="watch-go">⌚ Show on watch</button>`;
 }
 
+
+/* ================= Health Connect (Android app only) ================= */
+// In the Lift Log Android app, a finished workout can be sent to Health Connect, where Lose It (and other apps) pick it up:
+// a strength-training session plus estimated calories. The web page hands it to the app with a liftlog://health link;
+// the app asks for Health Connect permission the first time. Sending the same workout again replaces it, never duplicates.
+const APK_ID = "io.github.littlehawn1.liftlog";
+try { if (String(document.referrer || "").startsWith("android-app://" + APK_ID)) localStorage.setItem("ll.apk", "1"); } catch {}
+const inApk = () => { try { return localStorage.getItem("ll.apk") === "1" && /Android/i.test(navigator.userAgent); } catch { return false; } };
+function bodyKg() { // latest logged bodyweight, else a typical 80 kg
+  const ds = Object.keys(S.days || {}).filter((d) => S.days[d].weight > 0).sort(), last = ds[ds.length - 1];
+  if (!last) return { kg: 80, logged: false };
+  const x = S.days[last], u = x.wu || S.state.units; return { kg: u === "kg" ? x.weight : x.weight * KG, logged: true };
+}
+// Strength training at a moderate effort is about 5 METs: kcal ≈ 5 × kg × hours.
+const workoutKcal = (w) => Math.round(5 * bodyKg().kg * Math.max(1, w.minutes || 0) / 60);
+function hcAuto() { const sm = S.ui.summary, w = sm && sm.wid && S.workouts.find((x) => x.id === sm.wid); if (w && S.state.hcAuto && inApk()) { healthSend(w); render(); } }
+function healthSend(w) {
+  if (!w || !inApk()) return false;
+  const start = Date.parse(w.date), end = start + Math.max(1, w.minutes || 0) * 60000;
+  const d = JSON.stringify({ id: w.id, title: wName(w), start, end, kcal: workoutKcal(w) });
+  const back = location.origin + location.pathname + "#hc-update";
+  w.hcSent = new Date().toISOString(); saveWorkouts();
+  const url = `intent://health?d=${encodeURIComponent(d)}#Intent;scheme=liftlog;package=${APK_ID};S.browser_fallback_url=${encodeURIComponent(back)};end`;
+  (window.__llOpen || ((u) => { location.href = u; }))(url); // (a test can watch this)
+  return true;
+}
+if (location.hash === "#hc-update") setTimeout(() => toast("Update the Lift Log Android app to send workouts to Health Connect."), 600);
+
 /* ================= Rendering: shared ================= */
 function header(eyebrow, title, right = "") { return `<div class="topline"><div style="min-width:0"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1></div>${right}</div>`; }
 let toastTimer = null;
@@ -1127,6 +1155,7 @@ function renderSummary() {
     ${stats}${maxes}${prs}
     <section class="panel summary"><h2>Your workout</h2><div class="dw-list">${blocks}</div></section>
     ${sm.coach ? `<p class="note">Saved to your program on this phone.</p>` : ""}
+    ${w && inApk() ? `<section class="panel hc"><div class="row"><span class="grow"><b>Health Connect</b><br><span class="sub">${w.hcSent ? "Sent. Lose It picks it up from Health Connect." : "Send this workout so Lose It counts it."} About ${workoutKcal(w)} kcal (${w.minutes || 1} min${bodyKg().logged ? "" : ", at 80 kg: log your bodyweight in Progress for a better estimate"}).</span></span><button class="btn small${w.hcSent ? " ghost" : " primary"}" data-act="hc-send" data-id="${esc(w.id)}">${w.hcSent ? "Send again" : "Send"}</button></div></section>` : ""}
     <div class="row end"><button class="btn small ghost" data-act="victory-again">Show the celebration again</button><button class="btn primary" data-act="summary-done">Done</button></div>`;
 }
 // QA-021: the full-screen celebration after saving (over everything), with a shareable card. GO ME! closes it onto the workout above.
@@ -1274,7 +1303,7 @@ function renderDoneW(w) {
     <div class="dw-list">${exs || `<div class="empty">Nothing was logged.</div>`}</div>
     ${day && day.cooldown ? `<div class="coach-note"><b>Cool-down:</b> ${PP.richText(day.cooldown)}</div>` : ""}
     ${w.note ? `<p class="sub">Workout note: “${esc(w.note)}”</p>` : ""}
-    <div class="row end"><button class="btn small ghost" data-act="wedit" data-id="${esc(w.id)}">Edit</button><button class="btn small" data-act="sheet-close">Close</button></div></div></div>`;
+    <div class="row end">${inApk() ? `<button class="btn small ghost" data-act="hc-send" data-id="${esc(w.id)}">${w.hcSent ? "Send to Health Connect again" : "Send to Health Connect"}</button>` : ""}<button class="btn small ghost" data-act="wedit" data-id="${esc(w.id)}">Edit</button><button class="btn small" data-act="sheet-close">Close</button></div></div></div>`;
 }
 // QA-010 band picker: tap + / − per band (2 × Green), add a band by name, then Done (this set) or apply to the sets after it.
 function openBand(ei, si) { const x = S.state.active && S.state.active.items[ei] && S.state.active.items[ei].sets[si]; if (!x) return; S.ui.band = { e: ei, s: si, list: PP.parseBands(x.band) }; renderSheet(); }
@@ -1568,6 +1597,9 @@ function renderSetup() {
       <div class="field"><label for="rfail">After falling short of the range</label><input id="rfail" type="text" inputmode="numeric" value="${st.restFail}" data-field="restFail"></div>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="restSound" ${st.restSound !== false ? "checked" : ""}><span><b>Beep when rest is up</b><br><span class="sub">Off: the phone only vibrates (and your watch, if “Tap my wrist” is on).</span></span></label>
     </section>
+    ${inApk() ? `<section class="panel"><h2>Health Connect (Lose It)</h2>
+      <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="hcAuto" ${st.hcAuto ? "checked" : ""}><span><b>Send finished workouts to Health Connect</b><br><span class="sub">Lose It, and other apps connected to Health Connect, then see each workout and its calories. The first time, Android asks you to allow it. You can also send any workout from its Details.</span></span></label>
+      <span class="note">Calories are estimated from the workout’s length and your latest logged bodyweight${bodyKg().logged ? "" : " (none logged yet, so 80 kg is used)"}. In Lose It, connect Health Connect under its Apps &amp; Devices settings.</span></section>` : ""}
     <section class="panel"><h2>Watch</h2>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watch" ${st.watch ? "checked" : ""}><span><b>Show workouts on my watch and lock screen</b><br><span class="sub">Uses your phone’s music controls, so it works on Apple Watch, Wear OS, headphones and car screens. They show the next set and count down your rest. <b>⏭</b> marks the set done, <b>⏮</b> undoes the last one, <b>⏯</b> ends the rest early. While it’s on, music playing on this phone pauses.</span></span></label>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watchAlert" ${st.watchAlert ? "checked" : ""}><span><b>Tap my wrist when rest is up</b><br><span class="sub">A notification your phone passes to your watch. On Android and Wear OS it has “✓ Set done” and “+30 s” buttons.${/iPhone|iPad/.test(navigator.userAgent) ? " On iPhone this needs Lift Log added to your Home Screen, and works best with the setting above on." : ""}</span></span></label>
@@ -1658,10 +1690,10 @@ document.addEventListener("click", async (ev) => {
     case "rm-yes": a.items.splice(i, 1); S.ui.confirm = null; saveState(); render(); break;
     case "finish": {
       const started = a.items.filter((it) => it.sets.some((x) => x.done));
-      if (!started.length || started.some((it) => it.sets.some((x) => !x.done && x.t !== "w"))) { S.ui.confirm = "finish"; render(); } else finishWorkout();
+      if (!started.length || started.some((it) => it.sets.some((x) => !x.done && x.t !== "w"))) { S.ui.confirm = "finish"; render(); } else { finishWorkout(); hcAuto(); }
       break;
     }
-    case "finish-yes": finishWorkout(); break;
+    case "finish-yes": finishWorkout(); hcAuto(); break;
     case "cancel": S.ui.confirm = "cancel"; render(); break;
     case "wedit": if (S.ui.viewW) { S.ui.viewW = null; renderSheet(); } editWorkout(b.dataset.id); break;
     case "cancel-yes": st.active = null; S.ui.confirm = null; releaseWake(); saveState(); render(); break;
@@ -1704,6 +1736,7 @@ document.addEventListener("click", async (ev) => {
       }
       render(); break; }
     case "summary-done": S.ui.summary = null; render(); break;
+    case "hc-send": { const w = S.workouts.find((x) => x.id === b.dataset.id); if (w) { healthSend(w); render(); } break; }
     case "victory-done": if (S.ui.summary) { S.ui.summary.seen = true; renderVictory(); window.scrollTo(0, 0); } break;
     case "victory-again": if (S.ui.summary) { S.ui.summary.seen = false; const h = document.getElementById("victory"); if (h) h.dataset.for = ""; renderVictory(); } break;
     case "victory-save": { const blob = await victoryCard(); if (blob) { saveBlob(blob, `nice-work-${todayISO()}.png`); toast("Image saved."); } break; }
