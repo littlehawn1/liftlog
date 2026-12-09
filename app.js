@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.3.0";
+const APP_VERSION = "2.4.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -964,6 +964,66 @@ function healthSend(w) {
 }
 if (location.hash === "#hc-update") setTimeout(() => toast("Update the Lift Log Android app to send workouts to Health Connect."), 600);
 
+
+/* ================= Routines → program ================= */
+// Turns your routines into a multi-week program: each routine is a day (on a weekday you pick, or done in order), each
+// exercise keeps its sets, rep range and current weight, and (if chosen) goes up by its own increment every week, with an
+// optional lighter last week. The routines themselves don't change.
+const DEFAULT_DAYS = { 1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6], 7: [1, 2, 3, 4, 5, 6, 0] };
+function nextMondayISO() { const d = new Date(); d.setHours(12, 0, 0, 0); if (d.getDay() !== 1) d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function r2pOpen() {
+  const rs = S.state.routines.filter((r) => r.items.some((id) => meta(id)));
+  if (!rs.length) { toast("Add a routine with some exercises first."); return; }
+  const wd = DEFAULT_DAYS[Math.min(rs.length, 7)] || [];
+  S.ui.r2p = { pick: Object.fromEntries(rs.map((r, i) => [r.id, true])), wd: Object.fromEntries(rs.map((r, i) => [r.id, i < wd.length ? wd[i] : null])), weeks: 6, start: nextMondayISO(), prog: "up", deload: true, ordered: rs.length > 7, name: rs.map((r) => r.name).join(" / ").slice(0, 40) + " program" };
+  renderSheet();
+}
+// One week's cell for one exercise, in the program shorthand ("3x8-12 @ 135", "3x60s", "3x40yd @ 50").
+function r2pCell(id, w, weeks, o) {
+  const e = getEx(id), u = S.state.units, last = o.deload && weeks >= 4 && w === weeks - 1;
+  const step = o.prog === "up" && !last ? w : o.prog === "up" ? Math.max(0, w - 2) : 0;
+  let wt = +e.weight > 0 ? +e.weight + step * (+e.inc || 0) : 0; if (last && wt > 0) wt = roundTo(wt * 0.9, +e.inc || PP.roundStep(u));
+  const sets = last ? Math.max(1, (e.sets || 3) - 1) : e.sets || 3, at = wt > 0 && !isBand(e.kind) ? ` @ ${fmt(wt)}${u === "kg" ? " kg" : ""}` : "";
+  if (e.track === "time") return `${sets}x${e.defS || 60}s`;
+  if (e.track === "dt") return `${sets}x${fmt(e.defD || 1)}${distUnit(e) === "mi" ? "mi" : distUnit(e)}`;
+  if (e.track === "wd") return `${sets}x${fmt(e.defD || 40)}${distUnit(e)}${at}`;
+  const reps = e.repsMin && e.repsMax && e.repsMin !== e.repsMax ? `${e.repsMin}-${e.repsMax}` : `${e.repsMax || e.repsMin || 8}`;
+  return `${sets}x${reps}${at}`;
+}
+function r2pBuild() {
+  const o = S.ui.r2p, rs = S.state.routines.filter((r) => o.pick[r.id] && r.items.some((id) => meta(id)));
+  const weeks = Math.max(1, Math.min(16, Math.round(+o.weeks || 6)));
+  const days = rs.map((r) => ({ name: r.name, weekday: o.ordered ? null : o.wd[r.id], blocks: r.items.filter((id) => meta(id)).map((id) => ({ exercise: id, weeks: Array.from({ length: weeks }, (_, w) => r2pCell(id, w, weeks, o)) })) }));
+  const pr = programFrom({ name: o.name || "My program", weeks, schedule: o.ordered ? "flexible" : "weekly", startDate: o.start, days });
+  pr.coach = "your routines";
+  if (o.deload && weeks >= 4) pr.weekNotes = Array.from({ length: weeks }, (_, w) => (w === weeks - 1 ? "Lighter week: about 10% less weight and one set fewer, to recover." : ""));
+  return pr;
+}
+function r2pHTML() {
+  const o = S.ui.r2p, rs = S.state.routines.filter((r) => r.items.some((id) => meta(id))), u = S.state.units;
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], vals = [1, 2, 3, 4, 5, 6, 0];
+  const first = rs.find((r) => o.pick[r.id]), ex = first && first.items.find((id) => meta(id) && getEx(id).track === "wr" && +getEx(id).weight > 0);
+  const sample = ex ? Array.from({ length: Math.min(+o.weeks || 6, 16) }, (_, w) => r2pCell(ex, w, Math.min(+o.weeks || 6, 16), o)) : [];
+  const picked = rs.filter((r) => o.pick[r.id]).length, clash = !o.ordered && new Set(rs.filter((r) => o.pick[r.id]).map((r) => o.wd[r.id])).size < picked;
+  return `<div class="sheet-wrap" data-act="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Make a program from your routines">
+    <div class="row"><h2 class="grow">Make a program</h2><button class="btn small ghost" data-act="sheet-close">Close</button></div>
+    <p class="sub">Each routine becomes a day of a multi-week program, using your current sets, reps and weights. Your routines don’t change.</p>
+    <div class="field"><label for="r2p-name">Name</label><input id="r2p-name" class="text-in" value="${esc(o.name)}" maxlength="60"></div>
+    <div class="r2p-grid"><div class="field"><label for="r2p-weeks">Weeks</label><input id="r2p-weeks" type="text" inputmode="numeric" class="text-in" value="${esc(String(o.weeks))}"></div>
+      <div class="field"><label for="r2p-start">Starts</label><input id="r2p-start" type="date" class="text-in" value="${esc(o.start)}"></div></div>
+    <h3>Days</h3>
+    <label class="chkrow"><input type="checkbox" data-act="r2p-ordered" ${o.ordered ? "checked" : ""}><span>No set days: do them in order, whenever you train</span></label>
+    ${rs.map((r) => `<div class="r2p-day"><label class="chkrow grow"><input type="checkbox" data-act="r2p-pick" data-r="${esc(r.id)}" ${o.pick[r.id] ? "checked" : ""}><span><b>${esc(r.name)}</b> <span class="sub">${r.items.filter((id) => meta(id)).length} exercises</span></span></label>${o.ordered ? "" : `<select class="text-in r2p-wd" data-r="${esc(r.id)}" aria-label="${esc(r.name)} day" ${o.pick[r.id] ? "" : "disabled"}>${vals.map((v, i) => `<option value="${v}" ${o.wd[r.id] === v ? "selected" : ""}>${days[i]}</option>`).join("")}</select>`}</div>`).join("")}
+    ${clash ? `<p class="note warn">Two routines are on the same day. That works, but you’ll do both that day.</p>` : ""}
+    <h3>Each week</h3>
+    <label class="chkrow"><input type="radio" name="r2p-prog" data-act="r2p-prog" data-v="up" ${o.prog === "up" ? "checked" : ""}><span><b>Add my usual increment each week</b><br><span class="sub">Each exercise goes up by its own step (e.g. +5 ${u} on most lifts).</span></span></label>
+    <label class="chkrow"><input type="radio" name="r2p-prog" data-act="r2p-prog" data-v="same" ${o.prog === "same" ? "checked" : ""}><span><b>Same weights every week</b></span></label>
+    <label class="chkrow"><input type="checkbox" data-act="r2p-deload" ${o.deload ? "checked" : ""}><span><b>Make the last week lighter</b> <span class="sub">(about 10% less and one set fewer; 4+ weeks)</span></span></label>
+    ${sample.length ? `<p class="sub r2p-sample"><b>${esc(getEx(ex).name)}:</b> ${sample.map((c, w) => `<span>W${w + 1} ${esc(c)}</span>`).join(" · ")}</p>` : ""}
+    ${S.program && !S.program.sample ? `<p class="note">This replaces your current program, “${esc((program() || {}).name || "")}”. Workouts you’ve logged are kept.</p>` : ""}
+    <div class="row end"><button class="btn ghost" data-act="sheet-close">Cancel</button><button class="btn primary" data-act="r2p-go" ${picked ? "" : "disabled"}>Make the program</button></div></div></div>`;
+}
+
 /* ================= Rendering: shared ================= */
 function header(eyebrow, title, right = "") { return `<div class="topline"><div style="min-width:0"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1></div>${right}</div>`; }
 let toastTimer = null;
@@ -1187,7 +1247,7 @@ function saveBlob(blob, name) { const url = URL.createObjectURL(blob), a = docum
 /* ================= Program tab ================= */
 function renderProgram() {
   const pr = program();
-  if (!pr) return `${header("Multi-week plan", "Program")}<div class="empty">No program yet. Load a program file or try the sample in <a href="#setup">Profile</a>, or ask the <a href="#coach">AI coach</a> to write one.</div>`;
+  if (!pr) return `${header("Multi-week plan", "Program")}<div class="empty">No program yet. <button class="btn small" data-act="r2p-open">Make one from my routines</button>, load a program file or try the sample in <a href="#setup">Profile</a>, or ask the <a href="#coach">AI coach</a> to write one.</div>`;
   const done = programDone(pr), doneId = programDone(pr, true), nd = nextDay(pr);
   const total = pr.weeks.reduce((n, w) => n + w.days.length, 0), finished = Object.keys(done).length;
   const weeks = pr.weeks.map((wk, w) => !wk.days.length ? "" : `<section class="panel"><div class="row"><h2 class="grow">Week ${w + 1}</h2><span class="sub num">${wk.days.filter((_, d) => done[dayKey(w, d)]).length}/${wk.days.length} done</span></div>
@@ -1246,7 +1306,7 @@ function renderPlan() {
   }).join("");
   return `${header("Workouts you build yourself", "Routines")}
     ${cards || `<div class="empty">No routines yet.</div>`}
-    <div class="row"><button class="btn" data-act="r-new">+ New routine</button><span class="grow"></span></div>
+    <div class="row"><button class="btn" data-act="r-new">+ New routine</button><span class="grow"></span><button class="btn" data-act="r2p-open">Make a program from my routines</button></div>
     <p class="note">For weight-and-reps exercises, the first number of the rep range is the floor and the second is the target. Hit the target on every working set and the weight goes up by the amount you set.</p>`;
 }
 
@@ -1369,6 +1429,7 @@ function exNotesHTML(id) {
 }
 function renderSheet() {
   const host = $("#sheet"); const p = S.ui.picker;
+  if (S.ui.r2p) { const sc = host.querySelector(".sheet"), top = sc ? sc.scrollTop : 0; host.innerHTML = r2pHTML(); const sc2 = host.querySelector(".sheet"); if (sc2) sc2.scrollTop = top; return; }
   if (S.ui.band && S.state.active) { host.innerHTML = renderBand(); return; }
   if (S.ui.viewW) { const w = S.workouts.find((x) => x.id === S.ui.viewW); if (w) { host.innerHTML = renderDoneW(w); return; } S.ui.viewW = null; }
   if (S.ui.info) {
@@ -1574,7 +1635,7 @@ function renderSetup() {
   const maxIds = [...new Set([...pctIds, ...Object.keys((S.program && S.program.maxes) || {}), ...Object.keys(st.rm5), ...Object.keys(st.maxes)])].filter((id) => meta(id));
   return `${header(`${APP_NAME} · version ${APP_VERSION}`, "Profile")}
     <section class="panel"><h2>Program</h2><span class="sub">${!S.program ? "No program loaded. Your own routines are on the Train tab. Load a program file, try the sample, or ask the AI coach to write one for you." : S.program.sample ? "You’re using the sample 6-week program." : `Using “${esc((program() || {}).name || "")}”${S.program.coach ? ` from ${esc(S.program.coach)}` : ""}.`}</span>
-      <div class="row"><label class="btn small" for="progfile" role="button" tabindex="0">Load a program file</label><input type="file" id="progfile" accept=".json,application/json" hidden>${!S.program || !S.program.sample ? `<button class="btn small ghost" data-act="prog-sample">Try the sample program</button>` : ""}<a class="btn small ghost" href="#coach">Have the AI coach write one</a>
+      <div class="row"><label class="btn small" for="progfile" role="button" tabindex="0">Load a program file</label><input type="file" id="progfile" accept=".json,application/json" hidden>${!S.program || !S.program.sample ? `<button class="btn small ghost" data-act="prog-sample">Try the sample program</button>` : ""}<button class="btn small ghost" data-act="r2p-open">Make one from my routines</button><a class="btn small ghost" href="#coach">Have the AI coach write one</a>
       ${S.program ? (S.ui.confirm === "prog-rm" ? `<span class="sub grow">Remove this program? Your logged workouts stay.</span><button class="btn small ghost" data-act="confirm-no">Keep</button><button class="btn small danger" data-act="prog-remove">Remove</button>` : `<button class="btn small ghost" data-act="prog-rm-ask">Remove program</button>`) : ""}
       <button class="btn small ghost" data-act="send-coach">Export my workouts</button></div></section>
     ${maxIds.length ? `<section class="panel"><h2>Your maxes (${u})</h2><span class="sub">Percentages in your program are of your <b>target max</b>. A 5-rep max converts to an estimated max with 5RM ÷ 0.83, rounded up to the nearest ${PP.roundStep(u)}. When you log a new 5RM it’s saved here, and you choose when to raise your target max.</span>
@@ -1737,6 +1798,16 @@ document.addEventListener("click", async (ev) => {
       render(); break; }
     case "summary-done": S.ui.summary = null; render(); break;
     case "hc-send": { const w = S.workouts.find((x) => x.id === b.dataset.id); if (w) { healthSend(w); render(); } break; }
+    case "r2p-open": r2pOpen(); break;
+    case "r2p-ordered": S.ui.r2p.ordered = b.checked; renderSheet(); break;
+    case "r2p-pick": S.ui.r2p.pick[b.dataset.r] = b.checked; renderSheet(); break;
+    case "r2p-prog": S.ui.r2p.prog = b.dataset.v; renderSheet(); break;
+    case "r2p-deload": S.ui.r2p.deload = b.checked; renderSheet(); break;
+    case "r2p-go": {
+      try { const pr = r2pBuild(); S.program = pr; saveProgram(); S.ui.r2p = null; renderSheet(); location.hash = "#program"; render(); toast(`Made “${pr.name}”: ${pr.weeks} weeks, ${pr.days.length} day${pr.days.length === 1 ? "" : "s"} a week.`); }
+      catch (e) { toast("Couldn’t make the program: " + (e.message || e)); }
+      break;
+    }
     case "victory-done": if (S.ui.summary) { S.ui.summary.seen = true; renderVictory(); window.scrollTo(0, 0); } break;
     case "victory-again": if (S.ui.summary) { S.ui.summary.seen = false; const h = document.getElementById("victory"); if (h) h.dataset.for = ""; renderVictory(); } break;
     case "victory-save": { const blob = await victoryCard(); if (blob) { saveBlob(blob, `nice-work-${todayISO()}.png`); toast("Image saved."); } break; }
@@ -1748,7 +1819,7 @@ document.addEventListener("click", async (ev) => {
     }
     case "add-ex": openPicker(b.dataset.target); break;
     case "view-w": S.ui.viewW = b.dataset.id; renderSheet(); break;
-    case "sheet-bg": case "sheet-close": if (S.ui.viewW) { S.ui.viewW = null; renderSheet(); } else if (S.ui.band) closeBand(); else if (S.ui.info) closeInfo(); else closePicker(); break;
+    case "sheet-bg": case "sheet-close": if (S.ui.r2p) { S.ui.r2p = null; renderSheet(); } else if (S.ui.viewW) { S.ui.viewW = null; renderSheet(); } else if (S.ui.band) closeBand(); else if (S.ui.info) closeInfo(); else closePicker(); break;
     case "band-pick": openBand(+b.dataset.e, +b.dataset.s); break;
     case "bp-inc": case "bp-dec": { const L = S.ui.band.list, n = b.dataset.name, h = L.find((x) => x.name.toLowerCase() === n.toLowerCase());
       if (act === "bp-inc") { if (h) h.n++; else L.push({ n: 1, name: n }); } else if (h) { h.n--; if (h.n <= 0) L.splice(L.indexOf(h), 1); }
@@ -1804,6 +1875,7 @@ document.addEventListener("click", async (ev) => {
   }
 });
 document.addEventListener("input", (ev) => {
+  if (S.ui.r2p && ["r2p-name", "r2p-weeks"].includes(ev.target.id)) { S.ui.r2p[ev.target.id === "r2p-name" ? "name" : "weeks"] = ev.target.value; return; }
   if (ev.target.id === "q") { S.ui.question = ev.target.value; const pt = $("#prompt-text"); if (pt && !pt.hidden) pt.value = buildPrompt(ev.target.value); return; }
   if (ev.target.id === "reply") { S.ui.reply = ev.target.value; const rb = $('[data-act="read-reply"]'); if (rb) rb.disabled = !ev.target.value.trim(); return; }
   if (ev.target.id === "cpick-q") { const q = ev.target.value.trim().toLowerCase(); document.querySelectorAll(".cpick").forEach((b) => { b.hidden = q && !b.dataset.n.includes(q); }); return; }
@@ -1823,6 +1895,9 @@ document.addEventListener("input", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   const t = ev.target, st = S.state;
+  if (S.ui.r2p && t.id === "r2p-start") { S.ui.r2p.start = t.value; return; }
+  if (S.ui.r2p && t.id === "r2p-weeks") { renderSheet(); return; }
+  if (S.ui.r2p && t.classList.contains("r2p-wd")) { S.ui.r2p.wd[t.dataset.r] = +t.value; renderSheet(); return; }
   if (t.dataset.chg != null && S.ui.parsed) { S.ui.parsed.actions[+t.dataset.chg]._on = t.checked; const ab = $('[data-act="apply"]'); if (ab) ab.disabled = !S.ui.parsed.actions.some((x) => x._on); return; }
   if (t.dataset.f && S.state.active) { // tidy the field in place (no re-render, so focus can move to the next box)
     const it = S.state.active.items[+t.dataset.e], si = +t.dataset.s, x = it && it.sets[si]; if (!x) return;
