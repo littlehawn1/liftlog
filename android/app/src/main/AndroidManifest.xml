@@ -27,6 +27,7 @@
     <!-- Lift Log → Health Connect: finished workouts and their estimated calories (write only) -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE"/>
     <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED"/>
+    <uses-permission android:name="android.permission.health.READ_WEIGHT"/>
     <queries>
         <package android:name="com.google.android.apps.healthdata"/>
     </queries>

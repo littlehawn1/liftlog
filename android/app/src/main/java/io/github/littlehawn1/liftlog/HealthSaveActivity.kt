@@ -11,7 +11,10 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -26,20 +29,28 @@ import java.time.ZoneId
  * leaving the user back in Lift Log. Saving the same workout again replaces it (same clientRecordId), never duplicates it.
  */
 class HealthSaveActivity : ComponentActivity() {
-    private val perms = setOf(
+    private val writePerms = setOf(
         HealthPermission.getWritePermission(ExerciseSessionRecord::class),
         HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
     )
+    private val weightPerms = setOf(HealthPermission.getReadPermission(WeightRecord::class))
+    private var readWeight = false // liftlog://health?read=weight: hand the latest weight back to Lift Log
+    private val perms get() = if (readWeight) weightPerms else writePerms
     private val contract: ActivityResultContract<Set<String>, Set<String>> = PermissionController.createRequestPermissionResultContract()
     private val ask = registerForActivityResult(contract) { granted ->
-        if (granted.containsAll(perms)) save() else done("Health Connect permission wasn’t given, so the workout wasn’t sent.")
+        if (granted.containsAll(perms)) go()
+        else if (readWeight) { back("none"); done("Health Connect permission wasn’t given, so Lift Log can’t see your weight.") }
+        else done("Health Connect permission wasn’t given, so the workout wasn’t sent.")
     }
     private var payload: JSONObject? = null
 
+    private fun go() = if (readWeight) weight() else save()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        readWeight = intent?.data?.getQueryParameter("read") == "weight"
         payload = try { intent?.data?.getQueryParameter("d")?.let { JSONObject(it) } } catch (e: Exception) { null }
-        if (payload == null) { done("Nothing to send."); return }
+        if (payload == null && !readWeight) { done("Nothing to send."); return }
         when (HealthConnectClient.getSdkStatus(this)) {
             HealthConnectClient.SDK_AVAILABLE -> Unit
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> { openStore(); done("Update Health Connect, then send the workout again."); return }
@@ -48,7 +59,7 @@ class HealthSaveActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val granted = HealthConnectClient.getOrCreate(this@HealthSaveActivity).permissionController.getGrantedPermissions()
-                if (granted.containsAll(perms)) save() else ask.launch(perms)
+                if (granted.containsAll(perms)) go() else ask.launch(perms)
             } catch (e: Exception) { done("Couldn’t reach Health Connect: ${e.message}") }
         }
     }
@@ -100,6 +111,31 @@ class HealthSaveActivity : ComponentActivity() {
                 })
             } catch (e: Exception) { done("Couldn’t save to Health Connect: ${e.message}") }
         }
+    }
+
+    /** Reads the most recent weight from the last year (from any app, e.g. Lose It) and opens Lift Log with it. */
+    private fun weight() {
+        lifecycleScope.launch {
+            try {
+                val now = Instant.now()
+                val res = HealthConnectClient.getOrCreate(this@HealthSaveActivity).readRecords(
+                    ReadRecordsRequest(WeightRecord::class, TimeRangeFilter.between(now.minusSeconds(366L * 86400), now.plusSeconds(3600)), ascendingOrder = false, pageSize = 1)
+                )
+                val r = res.records.firstOrNull()
+                if (r == null) { back("none"); done("No weight found in Health Connect for the past year."); return@launch }
+                val kg = Math.round(r.weight.inKilograms * 100) / 100.0
+                back("$kg,${r.time.toEpochMilli()}")
+                done("Weight from Health Connect: $kg kg")
+            } catch (e: Exception) { back("none"); done("Couldn’t read weight from Health Connect: ${e.message}") }
+        }
+    }
+
+    /** Opens Lift Log (in the app) at  …#hcw=<value>  so the page can pick the value up. */
+    private fun back(value: String) {
+        try {
+            val base = getString(R.string.launchUrl).substringBefore("#")
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base#hcw=$value")).setClass(this, LauncherActivity::class.java))
+        } catch (_: Exception) {}
     }
 
     private fun openStore() {

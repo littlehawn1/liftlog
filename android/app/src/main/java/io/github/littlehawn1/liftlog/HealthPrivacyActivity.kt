@@ -14,9 +14,9 @@ class HealthPrivacyActivity : ComponentActivity() {
             setPadding(pad, pad, pad, pad)
             textSize = 16f
             text = "Lift Log and Health Connect\n\n" +
-                "Lift Log only writes to Health Connect, and only when you send a workout (or turn on automatic sending in Profile).\n\n" +
+                "Lift Log writes to Health Connect only when you send a workout (or turn on automatic sending in Profile), and reads from it only when you ask it to get your weight.\n\n" +
                 "What it writes: each finished workout as a strength-training session (its name, start and end time) and an estimate of the calories it burned, worked out from the workout's length and your logged bodyweight.\n\n" +
-                "Lift Log doesn't read anything from Health Connect, and nothing is sent anywhere else: your workouts stay on your phone. " +
+                "What it reads: your most recent weight, so its calorie estimates use your real bodyweight. Nothing is sent anywhere else: your data stays on your phone. " +
                 "You can remove Lift Log's access, or its data, any time in Health Connect's settings."
         }
         setContentView(ScrollView(this).apply { addView(text) })
