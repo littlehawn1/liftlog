@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.7.0";
+const APP_VERSION = "2.7.1";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -462,7 +462,7 @@ function startWorkout(rid) {
   const r = rid ? routine(rid) : null;
   S.state.active = { routine: r ? r.id : null, name: r ? r.name : "Freestyle", startedAt: new Date().toISOString(), note: "", restEndsAt: null, items: r ? r.items.filter((id) => meta(id)).map(activeEntry) : [] };
   S.ui.summary = null;
-  saveState(); render(); window.scrollTo(0, 0); watchStart();
+  saveState(); render(); window.scrollTo(0, 0); // watch controls start from the ⌚ chip, so music keeps playing
 }
 // Warm-up sets for one lift, from the program's plan for it (or the default) up to the heaviest working weight.
 function warmupSets(it) {
@@ -760,7 +760,7 @@ function refreshActive() {
 function startCoachDay(w, d) {
   const pr = program(); const day = pr && pr.weeks[w] && pr.weeks[w].days[d]; if (!day) return;
   S.state.active = { sig: daySig(day), routine: null, prog: { id: pr.id, w, d, did: day.id || null }, name: `Week ${w + 1} · ${day.name}`, coachNote: day.note || "", warmup: day.warmup || "", cooldown: day.cooldown || "", startedAt: new Date().toISOString(), note: "", restEndsAt: null, items: day.items.map(rxEntry) };
-  S.ui.summary = null; saveState(); location.hash = "#workout"; render(); window.scrollTo(0, 0); watchStart();
+  S.ui.summary = null; saveState(); location.hash = "#workout"; render(); window.scrollTo(0, 0);
 }
 function missingMaxes(day) { return [...new Set(day.items.filter((it) => ((it.load && it.load.t === "pct") || (it.groups || []).some((g) => g.load && g.load.t === "pct")) && !maxFor(it.ex)).map((it) => it.ex))]; }
 
@@ -1710,7 +1710,7 @@ function renderSetup() {
       <div class="row"><span class="grow sub">${hcUnsent().length ? `${hcUnsent().length} past workout${hcUnsent().length === 1 ? "" : "s"} not sent yet${hcUnsent().length > HC_BATCH ? ` (sent ${HC_BATCH} at a time)` : ""}.` : "All your workouts have been sent. If Health Connect doesn’t show them, send them all again."}</span>${hcUnsent().length ? `<button class="btn small" data-act="hc-past">Send past workouts</button>` : `<button class="btn small ghost" data-act="hc-resend">Send all again</button>`}</div>
       <span class="note">Sending again never makes duplicates: a workout already in Health Connect is just updated.</span></section>` : ""}
     <section class="panel"><h2>Watch</h2>
-      <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watch" ${st.watch ? "checked" : ""}><span><b>Show workouts on my watch and lock screen</b><br><span class="sub">Uses your phone’s music controls, so it works on Apple Watch, Wear OS, headphones and car screens. They show the next set and count down your rest. <b>⏭</b> marks the set done, <b>⏮</b> undoes the last one, <b>⏯</b> ends the rest early. While it’s on, music playing on this phone pauses.</span></span></label>
+      <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watch" ${st.watch ? "checked" : ""}><span><b>Show workouts on my watch and lock screen</b><br><span class="sub">Uses your phone’s music controls, so it works on Apple Watch, Wear OS, headphones and car screens. They show the next set and count down your rest. <b>⏭</b> marks the set done, <b>⏮</b> undoes the last one, <b>⏯</b> ends the rest early. They don’t start on their own, so your music keeps playing: tap <b>⌚ Show on watch</b> in a workout when you want them (music on this phone pauses while they’re on).</span></span></label>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="watchAlert" ${st.watchAlert ? "checked" : ""}><span><b>Tap my wrist when rest is up</b><br><span class="sub">A notification your phone passes to your watch. On Android and Wear OS it has “✓ Set done” and “+30 s” buttons.${/iPhone|iPad/.test(navigator.userAgent) ? " On iPhone this needs Lift Log added to your Home Screen, and works best with the setting above on." : ""}</span></span></label>
       <span class="note">Keep your phone nearby with the workout open; the watch shows what the phone sends it. If the “Rest is up” notification lowers your music, set its sound to silent on your phone (Android: Settings › Notifications › Chrome, or long-press the notification).</span>
     </section>
@@ -1838,7 +1838,7 @@ document.addEventListener("click", async (ev) => {
     case "watch-go": watchStart(); break;
     case "watch-pause": watchStop(); render(); toast("Watch controls off for this workout. Tap ⌚ to turn them back on."); break;
     case "watch-opt": { const k = b.dataset.k; st[k] = b.checked; saveState();
-      if (k === "watch" && b.checked) { if (!("mediaSession" in navigator)) toast("This browser can’t show workouts on the lock screen or a watch."); else watchStart(); }
+      if (k === "watch" && b.checked && !("mediaSession" in navigator)) toast("This browser can’t show workouts on the lock screen or a watch.");
       if (k === "watch" && !b.checked) watchStop();
       if (k === "watchAlert" && b.checked) {
         if (!("Notification" in window) || !navigator.serviceWorker) { st.watchAlert = false; saveState(); toast(/iPhone|iPad/.test(navigator.userAgent) ? "On iPhone, add Lift Log to your Home Screen first (Share → Add to Home Screen), then turn this on there." : "This browser can’t show notifications."); render(); break; }
