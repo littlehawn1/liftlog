@@ -58,8 +58,8 @@ android {
         applicationId "io.github.littlehawn1.liftlog"
         minSdkVersion 26 // Health Connect needs Android 8.0+
         targetSdkVersion 36
-        versionCode 7
-        versionName "2.5.1"
+        versionCode 8
+        versionName "2.6.0"
 
         // The name for the application
         resValue "string", "appName", twaManifest.name

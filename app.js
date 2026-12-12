@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.7.1";
+const APP_VERSION = "2.8.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -821,7 +821,25 @@ function startRest(kind, e, rxRest) {
 }
 // QA-031: when a rest runs out, the same bottom popup as "No rest. Next: …" names the next movement (superset/circuit order).
 function restDoneToast() { const nl = nextLine(S.state.active); toast(nl ? `Rest complete. Next: ${nl.name}${nl.which ? " · " + nl.which : ""}` : "Rest complete. That was the last set. Finish the workout when you’re ready."); }
+/* Android app: the rest countdown in the notification shade / status bar (liftlog://rest). Sent only when the rest
+   starts, changes or is cleared (and only during a tap, which Android needs to open the link); when a rest simply runs
+   out, the app's own "Rest is up" buzz takes over. */
+let restSent = (() => { try { return sessionStorage.getItem("ll.restSent") || "0"; } catch { return "0"; } })();
+const restNotifOn = () => inApk() && S.state.restNotif !== false;
+function restNotify(force) {
+  if (!restNotifOn() && !force) return;
+  const a = S.state.active, end = a && a.restEndsAt ? Date.parse(a.restEndsAt) : 0;
+  let key;
+  if (!a || !a.restEndsAt || force === "off") key = "0"; else if (end > Date.now() + 1500) key = String(end); else return;
+  if (key === restSent) return;
+  if (navigator.userActivation && !navigator.userActivation.isActive && !window.__llOpen) return; // not from a tap: try again on the next one
+  restSent = key; try { sessionStorage.setItem("ll.restSent", key); } catch {}
+  const nl = key !== "0" ? nextLine(a) : null;
+  const q = `end=${key}&t=${encodeURIComponent(key !== "0" ? `Rest · ${a.name || "Workout"}` : "")}&n=${encodeURIComponent(nl ? `${nl.name} · ${[nl.which, nl.goal].filter(Boolean).join(" · ")}` : "")}`;
+  (window.__llOpen || ((u) => { location.href = u; }))(`intent://rest?${q}#Intent;scheme=liftlog;package=${APK_ID};end`);
+}
 function syncRest() {
+  restNotify();
   const el = $("#rest"); const a = S.state.active;
   if (!a || !a.restEndsAt) { el.hidden = true; return; }
   const left = (Date.parse(a.restEndsAt) - Date.now()) / 1000, over = left <= 0;
@@ -921,6 +939,7 @@ function watchUpdate(force) {
 // "Rest is up" as a notification, which the phone passes to the watch (a tap on the wrist).
 async function restUpAlert() {
   try {
+    if (restNotifOn()) return; // the Android app buzzes on time itself
     if (!S.state.watchAlert || !("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
     if (document.visibilityState === "visible" && !WM.live) return; // the beep covers it when the app is on screen
     const reg = await navigator.serviceWorker.getRegistration(); if (!reg) return;
@@ -1701,6 +1720,7 @@ function renderSetup() {
       <div class="field"><label for="rok">Other working sets</label><input id="rok" type="text" inputmode="numeric" value="${st.restOk}" data-field="restOk"></div>
       <div class="field"><label for="rfail">After falling short of the range</label><input id="rfail" type="text" inputmode="numeric" value="${st.restFail}" data-field="restFail"></div>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="restSound" ${st.restSound !== false ? "checked" : ""}><span><b>Beep when rest is up</b><br><span class="sub">Off: the phone only vibrates (and your watch, if “Tap my wrist” is on).</span></span></label>
+      ${inApk() ? `<label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="restNotif" ${st.restNotif !== false ? "checked" : ""}><span><b>Show the rest timer at the top of the screen</b><br><span class="sub">A countdown in your notifications (and a timer chip in the status bar on Android 16), so you can see it from any app. When rest is up, the phone buzzes without lowering your music.</span></span></label>` : ""}
     </section>
     ${inApk() ? `<section class="panel"><h2>Health Connect (Lose It)</h2>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="hcAuto" ${st.hcAuto ? "checked" : ""}><span><b>Send finished workouts to Health Connect</b><br><span class="sub">Lose It, and other apps connected to Health Connect, then see each workout and its calories. The first time, Android asks you to allow it. You can also send any workout from its Details.</span></span></label>
@@ -1840,6 +1860,7 @@ document.addEventListener("click", async (ev) => {
     case "watch-opt": { const k = b.dataset.k; st[k] = b.checked; saveState();
       if (k === "watch" && b.checked && !("mediaSession" in navigator)) toast("This browser can’t show workouts on the lock screen or a watch.");
       if (k === "watch" && !b.checked) watchStop();
+      if (k === "restNotif") restNotify(b.checked ? undefined : "off");
       if (k === "watchAlert" && b.checked) {
         if (!("Notification" in window) || !navigator.serviceWorker) { st.watchAlert = false; saveState(); toast(/iPhone|iPad/.test(navigator.userAgent) ? "On iPhone, add Lift Log to your Home Screen first (Share → Add to Home Screen), then turn this on there." : "This browser can’t show notifications."); render(); break; }
         Notification.requestPermission().then((r) => { if (r !== "granted") { st.watchAlert = false; saveState(); toast("Notifications are blocked for Lift Log. Allow them in your phone’s settings, then try again."); } render(); });

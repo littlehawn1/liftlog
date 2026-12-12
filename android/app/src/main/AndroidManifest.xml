@@ -35,6 +35,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <!-- Rest countdown in the notification shade / status bar, and an on-time "Rest is up" buzz -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <queries>
         <package android:name="com.google.android.apps.healthdata"/>
     </queries>
@@ -103,6 +107,20 @@
                 <data android:scheme="liftlog" android:host="health"/>
             </intent-filter>
         </activity>
+        <!-- Rest countdown notification; opened by the web app with liftlog://rest?end=… -->
+        <activity android:name=".RestActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="liftlog" android:host="rest"/>
+            </intent-filter>
+        </activity>
+        <receiver android:name=".RestUpReceiver" android:exported="false"/>
         <!-- Weigh in on a Yunmai scale; opened by the web app with liftlog://scale?u=lb -->
         <activity android:name=".ScaleActivity"
             android:exported="true"
