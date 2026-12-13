@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.9.0";
+const APP_VERSION = "2.9.1";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -825,8 +825,9 @@ function restDoneToast() { const nl = nextLine(S.state.active); toast(nl ? `Rest
    starts, changes or is cleared (and only during a tap, which Android needs to open the link); when a rest simply runs
    out, the app's own "Rest is up" buzz takes over. */
 let restSent = (() => { try { return sessionStorage.getItem("ll.restSent") || "0"; } catch { return "0"; } })();
-const restNotifOn = () => inApk() && S.state.restNotif !== false;
+const restNotifOn = () => inApk() && apkVersion() >= 9 && S.state.restNotif !== false;
 function restNotify(force) {
+  if (!inApk() || apkVersion() < 9) return; // needs Android app 2.6.1 or later
   if (!restNotifOn() && !force) return;
   const a = S.state.active, end = a && a.restEndsAt ? Date.parse(a.restEndsAt) : 0;
   let key;
@@ -965,7 +966,11 @@ try {
   localStorage.removeItem("ll.apk");
   const q = new URLSearchParams(location.search).get("app");
   if (q === "android" || String(document.referrer || "").startsWith("android-app://" + APK_ID)) sessionStorage.setItem("ll.apk", "1");
+  const v = parseInt(new URLSearchParams(location.search).get("apk"), 10); if (v > 0) sessionStorage.setItem("ll.apkv", String(v));
 } catch {}
+// The Android app's build number (from its start address, Android 2.6.1+). Features that need newer native code check it,
+// so an older app never gets a link it can't open.
+const apkVersion = () => { try { return parseInt(sessionStorage.getItem("ll.apkv") || new URLSearchParams(location.search).get("apk"), 10) || 0; } catch { return 0; } };
 const inApk = () => { try { return sessionStorage.getItem("ll.apk") === "1" || new URLSearchParams(location.search).get("app") === "android"; } catch { return false; } };
 function bodyKg() { // latest logged bodyweight, else a typical 80 kg
   const ds = Object.keys(S.days || {}).filter((d) => S.days[d].weight > 0).sort(), last = ds[ds.length - 1];
@@ -1783,7 +1788,7 @@ function renderSetup() {
       <div class="field"><label for="rok">Other working sets</label><input id="rok" type="text" inputmode="numeric" value="${st.restOk}" data-field="restOk"></div>
       <div class="field"><label for="rfail">After falling short of the range</label><input id="rfail" type="text" inputmode="numeric" value="${st.restFail}" data-field="restFail"></div>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="restSound" ${st.restSound !== false ? "checked" : ""}><span><b>Beep when rest is up</b><br><span class="sub">Off: the phone only vibrates (and your watch, if “Tap my wrist” is on).</span></span></label>
-      ${inApk() ? `<label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="restNotif" ${st.restNotif !== false ? "checked" : ""}><span><b>Show the rest timer at the top of the screen</b><br><span class="sub">A countdown in your notifications (and a timer chip in the status bar on Android 16), so you can see it from any app. When rest is up, the phone buzzes without lowering your music.</span></span></label>` : ""}
+      ${inApk() && apkVersion() >= 9 ? `<label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="restNotif" ${st.restNotif !== false ? "checked" : ""}><span><b>Show the rest timer at the top of the screen</b><br><span class="sub">A countdown in your notifications (and a timer chip in the status bar on Android 16), so you can see it from any app. When rest is up, the phone buzzes without lowering your music.</span></span></label>` : ""}
     </section>
     ${inApk() ? `<section class="panel"><h2>Health Connect (Lose It)</h2>
       <label class="chkrow"><input type="checkbox" data-act="watch-opt" data-k="hcAuto" ${st.hcAuto ? "checked" : ""}><span><b>Send finished workouts to Health Connect</b><br><span class="sub">Lose It, and other apps connected to Health Connect, then see each workout and its calories. The first time, Android asks you to allow it. You can also send any workout from its Details.</span></span></label>
