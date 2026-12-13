@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.9.1";
+const APP_VERSION = "2.9.2";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -1122,6 +1122,7 @@ const repsFirst = (fields) => (fields.includes("r") ? ["r", ...fields.filter((f)
    big screen; when it reaches zero the set is marked done and the rest starts. "Done" stops early and logs the time
    actually held; "Cancel" leaves the set untouched. Exercises timed for speed ("lower is better", like a 2-mile run)
    keep the plain ✓. */
+const setSecs = (x) => { const v = typeof x.s === "number" ? x.s : parseTime(x.s); return v > 0 ? v : 0; };
 const timedSet = (e, fields) => (fields ? fields.length === 1 && fields[0] === "s" : e.track === "time") && e.better !== "lower";
 const ST = { on: null, iv: null, shown: null };
 function tone(freq, dur, vol = 0.25) {
@@ -1137,11 +1138,12 @@ function tone(freq, dur, vol = 0.25) {
   } catch {}
 }
 function setTimerStart(ei, si) {
-  const a = S.state.active, it = a && a.items[ei], x = it && it.sets[si]; if (!x || x.done || !(+x.s > 0)) return;
+  const a = S.state.active, it = a && a.items[ei], x = it && it.sets[si]; if (!x || x.done || !setSecs(x)) return;
   primeAudio(); requestWake();
   if (a.restEndsAt) { a.restEndsAt = null; saveState(); syncRest(); } // starting the set ends the rest
   const now = Date.now();
-  ST.on = { ei, si, name: getEx(it.ex).name, target: +x.s, goAt: now + 3000, endAt: now + 3000 + +x.s * 1000 };
+  const secs = setSecs(x);
+  ST.on = { ei, si, name: getEx(it.ex).name, target: secs, goAt: now + 3000, endAt: now + 3000 + secs * 1000 };
   ST.shown = null; clearInterval(ST.iv); ST.iv = setInterval(setTimerTick, 100); setTimerTick();
 }
 function setTimerTick() {
@@ -1203,8 +1205,8 @@ function setRowHTML(ei, si, it, e, x, prev, workIdx, fields, lab) {
     <button class="ty ${x.t}" data-act="set-type" data-e="${ei}" data-s="${si}" aria-label="Set type: ${{ n: "working", w: "warm-up", d: "drop set", f: "to failure" }[x.t]}. Tap to change.">${tyLabel}</button>
     <span class="prev" title="${lab ? esc(e.name) + " · last time" : "Last time"}">${lab ? `<b class="rn">${esc(e.name)}</b>` : ""}${esc(prev ? setText(fields ? { ...e, fields } : e, prev) : lab ? "" : "–")}</span>
     ${cells}
-    ${!x.done && timedSet(e, fields) && +x.s > 0
-      ? `<button class="ck go" data-act="set-timer" data-e="${ei}" data-s="${si}" aria-label="Start ${mmss(+x.s)} timer">▶</button>`
+    ${!x.done && timedSet(e, fields) && setSecs(x) > 0
+      ? `<button class="ck go" data-act="set-timer" data-e="${ei}" data-s="${si}" aria-label="Start ${mmss(setSecs(x))} timer">▶</button>`
       : `<button class="ck" data-act="set-done" data-e="${ei}" data-s="${si}" aria-label="${x.done ? "Mark not done" : "Mark done"}" aria-pressed="${!!x.done}">✓</button>`}
   </div>`;
 }
