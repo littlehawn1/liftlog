@@ -2,7 +2,7 @@
    the AI coach). Everything lives on this phone (localStorage); the AI coach works by copy/paste with any AI chat. */
 (() => {
 "use strict";
-const APP_VERSION = "2.8.0";
+const APP_VERSION = "2.9.0";
 const PP = window.PPProgram;
 const APP_NAME = "Lift Log";
 
@@ -1113,6 +1113,67 @@ function routinePreview(r) {
 /* ================= Train tab ================= */
 // QA-024: sets × reps @ weight everywhere, so the reps box comes before the weight (or band) box.
 const repsFirst = (fields) => (fields.includes("r") ? ["r", ...fields.filter((f) => f !== "r")] : fields);
+/* Timed sets (planks, hangs, holds): the ✓ becomes ▶. Tapping it counts down 3-2-1, then runs the set's time on a
+   big screen; when it reaches zero the set is marked done and the rest starts. "Done" stops early and logs the time
+   actually held; "Cancel" leaves the set untouched. Exercises timed for speed ("lower is better", like a 2-mile run)
+   keep the plain ✓. */
+const timedSet = (e, fields) => (fields ? fields.length === 1 && fields[0] === "s" : e.track === "time") && e.better !== "lower";
+const ST = { on: null, iv: null, shown: null };
+function tone(freq, dur, vol = 0.25) {
+  if (S.state.restSound === false) return;
+  try {
+    audioSessionForBeep();
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.();
+    clearTimeout(beepOff); beepOff = setTimeout(() => { try { audioCtx && audioCtx.suspend?.(); } catch {} }, dur * 1000 + 1200);
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+    o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+function setTimerStart(ei, si) {
+  const a = S.state.active, it = a && a.items[ei], x = it && it.sets[si]; if (!x || x.done || !(+x.s > 0)) return;
+  primeAudio(); requestWake();
+  if (a.restEndsAt) { a.restEndsAt = null; saveState(); syncRest(); } // starting the set ends the rest
+  const now = Date.now();
+  ST.on = { ei, si, name: getEx(it.ex).name, target: +x.s, goAt: now + 3000, endAt: now + 3000 + +x.s * 1000 };
+  ST.shown = null; clearInterval(ST.iv); ST.iv = setInterval(setTimerTick, 100); setTimerTick();
+}
+function setTimerTick() {
+  const t = ST.on, el = $("#settimer"); if (!t || !el) return;
+  const now = Date.now(), counting = now < t.goAt;
+  const big = counting ? String(Math.ceil((t.goAt - now) / 1000)) : mmss(Math.max(0, Math.ceil((t.endAt - now) / 1000)));
+  if (big !== ST.shown) {
+    if (counting) { tone(660, 0.12); try { navigator.vibrate?.(60); } catch {} }
+    else if (ST.shown && /^\d$/.test(ST.shown)) { tone(1046, 0.35, 0.3); try { navigator.vibrate?.(200); } catch {} } // go
+    ST.shown = big;
+    const pct = counting ? 0 : Math.min(100, ((now - t.goAt) / (t.endAt - t.goAt)) * 100);
+    el.hidden = false;
+    el.innerHTML = `<div class="st-card${counting ? " count" : ""}" role="timer" aria-live="assertive">
+      <div class="st-name">${esc(t.name)}</div>
+      <div class="st-big num">${counting ? big : big}</div>
+      <div class="st-sub">${counting ? "Get ready" : `Hold for ${mmss(t.target)}`}</div>
+      <div class="st-bar"><span style="width:${pct.toFixed(1)}%"></span></div>
+      <div class="st-btns"><button class="btn ghost" data-act="st-cancel">Cancel</button><button class="btn primary" data-act="st-done">${counting ? "Skip countdown" : "Done"}</button></div>
+    </div>`;
+  } else if (!counting) { const bar = el.querySelector(".st-bar span"); if (bar) bar.style.width = Math.min(100, ((now - t.goAt) / (t.endAt - t.goAt)) * 100).toFixed(1) + "%"; }
+  if (!counting && now >= t.endAt) setTimerFinish(true);
+}
+function setTimerClose() { clearInterval(ST.iv); ST.iv = null; ST.on = null; ST.shown = null; const el = $("#settimer"); if (el) { el.hidden = true; el.innerHTML = ""; } }
+function setTimerFinish(full) {
+  const t = ST.on; if (!t) return;
+  const a = S.state.active, x = a && a.items[t.ei] && a.items[t.ei].sets[t.si];
+  if (!full && Date.now() < t.goAt) { // still in the 3-2-1: start the clock now
+    const now = Date.now(); t.goAt = now; t.endAt = now + t.target * 1000; ST.shown = "1"; setTimerTick(); return;
+  }
+  const held = full ? t.target : Math.max(1, Math.round((Date.now() - t.goAt) / 1000));
+  setTimerClose();
+  if (!x || x.done) return;
+  if (!full) x.s = held;
+  [0, 0.3, 0.6].forEach((d) => setTimeout(() => tone(880, 0.18), d * 1000)); try { navigator.vibrate?.([300, 120, 300]); } catch {}
+  tickSet(t.ei, t.si); // marks it done and starts the rest
+  toast(full ? `${t.name}: ${mmss(held)} done.` : `${t.name}: held ${mmss(held)}.`);
+}
 function setRowHTML(ei, si, it, e, x, prev, workIdx, fields, lab) {
   const tyLabel = lab ? lab + (x.t === "n" ? "" : SET_LABEL[x.t]) : x.t === "n" ? workIdx : SET_LABEL[x.t];
   const cols = fields ? fields.length : e.track === "time" ? 1 : 2;
@@ -1137,7 +1198,9 @@ function setRowHTML(ei, si, it, e, x, prev, workIdx, fields, lab) {
     <button class="ty ${x.t}" data-act="set-type" data-e="${ei}" data-s="${si}" aria-label="Set type: ${{ n: "working", w: "warm-up", d: "drop set", f: "to failure" }[x.t]}. Tap to change.">${tyLabel}</button>
     <span class="prev" title="${lab ? esc(e.name) + " · last time" : "Last time"}">${lab ? `<b class="rn">${esc(e.name)}</b>` : ""}${esc(prev ? setText(fields ? { ...e, fields } : e, prev) : lab ? "" : "–")}</span>
     ${cells}
-    <button class="ck" data-act="set-done" data-e="${ei}" data-s="${si}" aria-label="${x.done ? "Mark not done" : "Mark done"}" aria-pressed="${!!x.done}">✓</button>
+    ${!x.done && timedSet(e, fields) && +x.s > 0
+      ? `<button class="ck go" data-act="set-timer" data-e="${ei}" data-s="${si}" aria-label="Start ${mmss(+x.s)} timer">▶</button>`
+      : `<button class="ck" data-act="set-done" data-e="${ei}" data-s="${si}" aria-label="${x.done ? "Mark not done" : "Mark done"}" aria-pressed="${!!x.done}">✓</button>`}
   </div>`;
 }
 function renderWorkout() {
@@ -1810,6 +1873,9 @@ document.addEventListener("click", async (ev) => {
     case "open-day": S.ui.openDay = S.ui.openDay === b.dataset.k ? null : b.dataset.k; render(); break;
     case "wk-refresh": if (refreshActive()) { render(); toast("Updated to the program’s latest version."); } break;
     case "set-done": tickSet(+b.dataset.e, +b.dataset.s); break;
+    case "set-timer": setTimerStart(+b.dataset.e, +b.dataset.s); break;
+    case "st-done": setTimerFinish(false); break;
+    case "st-cancel": setTimerClose(); toast("Timer cancelled. The set isn’t marked done."); break;
     case "set-type": { const x = a.items[+b.dataset.e].sets[+b.dataset.s]; x.t = SET_TYPES[(SET_TYPES.indexOf(x.t) + 1) % SET_TYPES.length]; saveState(); render(); break; }
     case "set-add": { const it = a.items[i]; const last = it.sets[it.sets.length - 1]; it.sets.push({ ...newSet(it.ex, last && last.t !== "w" ? last.t : "n", last), done: false }); saveState(); render(); break; }
     case "set-rm": { const it = a.items[i]; if (it.sets.length > 1) { it.sets.pop(); saveState(); render(); } break; }
